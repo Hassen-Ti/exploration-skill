@@ -1,0 +1,16 @@
+{
+  "name": "exploration-skill",
+  "description": "Marketplace for the exclusion-exploration plugin: exhaustive, duplicate-free exploration that ends in a short report of verified insights.",
+  "owner": {
+    "name": "Hassen-Ti",
+    "url": "https://github.com/Hassen-Ti"
+  },
+  "plugins": [
+    {
+      "name": "exclusion-exploration",
+      "source": "./",
+      "description": "Exhaustive, duplicate-free exploration with an exclusion list, a judge, a verifier and a ledger that guarantees a short report of verified insights.",
+      "version": "2.0.0"
+    }
+  ]
+}
