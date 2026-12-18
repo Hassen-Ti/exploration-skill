@@ -1,0 +1,21 @@
+{
+  "name": "exclusion-exploration",
+  "version": "2.0.0",
+  "description": "Exhaustive, duplicate-free exploration of causes, flaws, risks, options or gaps. Fresh subagents work in rounds against an exclusion list, a judge rejects filler, a verifier checks evidence, and a ledger script guarantees every run ends in a short report of verified insights.",
+  "author": {
+    "name": "Hassen-Ti",
+    "url": "https://github.com/Hassen-Ti"
+  },
+  "homepage": "https://github.com/Hassen-Ti/exploration-skill",
+  "repository": "https://github.com/Hassen-Ti/exploration-skill",
+  "license": "MIT",
+  "keywords": [
+    "exploration",
+    "root-cause",
+    "audit",
+    "exhaustive",
+    "subagents",
+    "verification"
+  ],
+  "icon": ".claude-plugin/icon.png"
+}
