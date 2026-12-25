@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 MIN_SIZE, MAX_SIZE = 3, 10
 FRAME = 10           # the grid shown is always FRAME x FRAME; the level sets how much is filled
-LEVELS = {"quick": (4, 3), "standard": (10, 3)}  # angles x ideas filled; else "custom"
+LEVELS = {"quick": (4, 3), "standard": (10, 10)}  # angles x ideas filled; else "custom"
 
 # Criterion -> code given to an idea that fails it. Order matters: the first
 # failed criterion names the rejection.

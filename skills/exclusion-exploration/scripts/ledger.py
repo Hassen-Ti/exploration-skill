@@ -550,7 +550,7 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
         if args.rows or args.cells:
             level = "custom"
         elif level not in grid.LEVELS:
-            raise LedgerError("a grid is quick (4 x 3), standard (10 x 3) or the size you "
+            raise LedgerError("a grid is quick (4 x 3), standard (10 x 10) or the size you "
                               "give with --rows and --cells; deep belongs to an angle run")
     for sub in ("object", "rounds", "verification", "evidence"):
         os.makedirs(_path(run_dir, sub), exist_ok=True)

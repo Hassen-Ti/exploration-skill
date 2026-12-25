@@ -66,8 +66,8 @@ The grid is always 10 x 10. The level sets how much of it is filled:
 | Level | Filled | Agent calls | Tokens (estimate) |
 |---|---|---|---|
 | `quick` | 4 angles x 3 ideas = 12 | 8–12 | about 1 million |
-| `standard` | 10 angles x 3 ideas = 30 | 20–30 | 2 to 3 million |
-| your size, such as `6x5` or `10x10` | 3 to 10 angles x 3 to 10 ideas | 2 per angle, a few more if some are weak | about 0.2 million per angle |
+| `standard` (default) | 10 angles x 10 ideas = 100, the whole grid | 20–30 | 2 to 3 million |
+| your size, such as `6x5` or `10x3` | 3 to 10 angles x 3 to 10 ideas | 2 per angle, a few more if some are weak | about 0.2 million per angle |
 
 If you give no size, Claude proposes one and waits for your answer. The number of angles sets the price; more ideas per angle cost little. No grid run has been timed or measured yet.
 

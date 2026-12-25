@@ -361,7 +361,7 @@ class TestLevels(GridFixture):
 
     def test_three_levels(self):
         self.assertEqual(self.size("--profile", "quick"), (4, 3, "quick"))
-        self.assertEqual(self.size(), (10, 3, "standard"))
+        self.assertEqual(self.size(), (10, 10, "standard"))
         self.assertEqual(self.size("--rows", "6", "--cells", "5"), (6, 5, "custom"))
         self.assertIn("angle run", self.size("--profile", "deep"))
 

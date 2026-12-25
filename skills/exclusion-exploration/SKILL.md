@@ -57,10 +57,10 @@ Then choose the kind of run:
 | level | filled (angles x ideas) | role calls |
 |---|---|---|
 | `quick` | 4 x 3 = 12 ideas | 8, up to 12 with weak angles |
-| `standard` | 10 x 3 = 30 ideas | 20, up to 30 |
+| `standard` (default) | 10 x 10 = 100 ideas, the whole grid | 20, up to 30 |
 | custom | what the user gives, such as `6x5`: `--rows 6 --cells 5` (3 to 10 each) | 2 per angle |
 
-- The user named a level or a size: use it. `10x10` fills the whole grid.
+- The user named a level or a size: use it.
 - Otherwise, interactive: **propose one** in the framing message, in one sentence with the reason and the cost, then wait for the answer. A small object or a narrow question: `quick`. A broad subject: `standard`. Few angles that each hide many cases (a validation function, a contract): fewer angles and more ideas, such as 5 x 8. Many separate domains: 10 angles.
 - Otherwise, headless: `standard`.
 
@@ -173,7 +173,7 @@ Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists th
 **When a grid ends.** `grid-done` gives one of these reasons:
 
 - `grid full`: every row is filled. This proves nothing about what is left.
-- `low yield`: the last 5 draws average less than 10% of the best possible score (0.9 of 9 for rows of 3 ideas). Recommend stopping. New commonplaces score 0, so padding cannot keep a run alive. If the user goes on, the question comes back after 5 more draws.
+- `low yield`: the last 5 draws average less than 10% of the best possible score (3 of 30 for rows of 10 ideas). Recommend stopping. New commonplaces score 0, so padding cannot keep a run alive. If the user goes on, the question comes back after 5 more draws.
 - `draw limit`: too many weak angles.
 
 There is no maximum number of grids: each one starts from the full exclusion list. `remaining` estimates what is left from two blocks of 5 draws, as in removal sampling: n2² / (n1 − n2). Hard ideas are found less often, so say "at least N more", never "N left". Never tell the user that everything was found.
