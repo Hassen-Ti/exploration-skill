@@ -72,7 +72,7 @@ class GridFixture(unittest.TestCase):
 
     def check(self, rnd, i, **over):
         return dict({"candidate": f"C{rnd}.{i}", "criteria": dict(YES), "value": 2,
-                     "status": "consistent"}, **over)
+                     "status": "consistent", "closest": "K01.1: another mechanism"}, **over)
 
     def reject(self, rnd, i, name="specific", **over):
         return self.check(rnd, i, criteria=dict(YES, **{name: False}), reason="why", **over)
@@ -111,7 +111,7 @@ class TestRounds(GridFixture):
             totals.append(data["progress"]["cells"])
         self.assertEqual(totals, [4, 8, 12])
         self.assertEqual(data["say"], "Round 3 of 3: 4 new, 12 in all")
-        self.assertNotEqual(data["next"]["action"], "draw")  # no question in between
+        self.assertEqual(data["next"]["action"], "finish")  # no question in between
         self.assertEqual(self.state()["investigations"][0]["stop"], "budget (3 of 3 rounds)")
 
     def test_rejected_cells_are_asked_for_again_in_the_same_round(self):
@@ -172,36 +172,29 @@ class TestExclusionList(GridFixture):
         self.assertIn("[GENERIC] entry 01 4: why", text)
         self.assertIn("- Money: 3", text)
 
-    def test_a_name_on_the_list_never_comes_back(self):
-        rnd = self.propose(["Écran figé", "Bar chart", "Too vague"])
-        self.applied(rnd, [self.check(rnd, 1), self.check(rnd, 2), self.reject(rnd, 3)])
-        self.propose(["ecran fige", "Bar charts!"], family="Other")
-        filled = self.ok("fill", self.run_dir)
-        self.assertEqual(filled["already_listed"], {"C02.1": "K01.1", "C02.2": "K01.2"})
-        self.assertFalse(filled["check_needed"])  # no checker is paid for them
-        data = self.ok("record", self.run_dir)
-        self.assertEqual((data["kept"], data["dup"], data["progress"]["cells"]), (0, 2, 2))
-
-    def test_a_rejected_name_and_a_double_in_the_batch_are_dropped(self):
-        rnd = self.propose(["Too vague", "Good"])
-        self.applied(rnd, [self.reject(rnd, 1), self.check(rnd, 2)])
-        self.propose(["too vague", "New one", "new ones"])
-        self.assertEqual(self.ok("fill", self.run_dir)["already_listed"],
-                         {"C02.1": "R01.1", "C02.3": "C02.2"})
-        data = self.applied("02", [self.check("02", 2)])
-        self.assertEqual((data["kept"], data["dup"], data["rejected"]), (1, 2, 0))
-
-    def test_a_name_rewritten_by_the_checker_is_compared_too(self):
+    def test_the_checker_not_the_script_says_what_is_already_there(self):
         rnd = self.propose(["Bar chart"])
         self.applied(rnd, [self.check(rnd, 1)])
-        rnd = self.propose(["Vertical bars"])
-        data = self.applied(rnd, [self.check(rnd, 1, label="Bar charts")])
-        self.assertEqual((data["kept"], data["dup"]), (0, 1))
+        rnd = self.propose(["Bar charts", "Column graph", "Radar"])
+        filled = self.ok("fill", self.run_dir)
+        self.assertTrue(filled["check_needed"])
+        self.assertEqual(len(self.shown()["now"]["checking"]), 3)  # the script drops nothing
+        self.assertIn("exactly one check", self.judge(rnd, [self.check(rnd, 3)])[2])
+        data = self.applied(rnd, [self.reject(rnd, 1, "new", of="K01.1"),
+                                  self.reject(rnd, 2, "new", of="K01.1"), self.check(rnd, 3)])
+        self.assertEqual((data["kept"], data["dup"], data["progress"]["cells"]), (1, 2, 2))
+
+    def test_the_checker_names_the_closest_entry_once_there_is_a_list(self):
+        rnd = self.propose(1)
+        self.applied(rnd, [self.check(rnd, 1, closest="")])  # nothing to compare with yet
+        rnd = self.propose(1)
+        self.assertIn("closest is empty", self.judge(rnd, [self.check(rnd, 1, closest="")])[2])
+        self.applied(rnd, [self.check(rnd, 1, closest="K01.1: another cause")])
+        self.assertEqual(self.state()["items"][1]["closest"], "K01.1: another cause")
 
     def test_what_the_user_already_knows_is_on_the_list(self):
         self.ok("known", self.run_dir, "Rounding error")
-        self.propose(["rounding errors"])
-        self.assertEqual(self.ok("fill", self.run_dir)["already_listed"], {"C01.1": "U1"})
+        self.assertIn("U1 Rounding error", self.read("exclusions.md"))
 
     def test_an_agent_that_did_not_read_the_whole_list_is_refused(self):
         for value, message in (("3/40", "got 3/40"), ("2/2", "exclusions.md has")):
@@ -292,11 +285,6 @@ class TestQuality(GridFixture):
         self.assertIn("exactly one check", self.judge(rnd, [])[2])
         self.assertEqual(before, self.state())
 
-    def test_unverified_entries_wait_for_the_verifier(self):
-        self.draw(3, over={"status": "unverified"})
-        self.ok("stop", self.run_dir)
-        self.assertEqual(self.ok("next", self.run_dir)["items"], ["K01.1", "K01.2", "K01.3"])
-
     def test_the_log_shows_the_decisions(self):
         rnd = self.propose(1)
         self.applied(rnd, [self.reject(rnd, 1)])
@@ -321,7 +309,7 @@ class TestStop(GridFixture):
             data = self.empty()
         self.assertEqual(self.state()["investigations"][0]["stop"],
                          "saturation (the last round found nothing new)")
-        self.assertEqual(data["next"]["action"], "report")
+        self.assertEqual(data["next"]["action"], "finish")
 
     def test_agents_that_read_nothing_block_the_run(self):
         for _ in range(3):
@@ -350,29 +338,40 @@ class TestPageAndReport(GridFixture):
         self.assertEqual(self.shown()["rows"][0]["cells"][0]["title"],
                          "</script><img src=x onerror=alert(1)>")
 
-    def test_whole_run_ends_in_a_reconciled_report_and_can_resume(self):
+    def test_whole_run_ends_in_a_page_and_a_list_and_can_resume(self):
+        self.assertIn("rounds are left", run("finalize", self.run_dir)[2])
         for _ in range(3):
             data = self.draw(4, over={"value": 3, "status": "confirmed", "evidence": GOOD})
-        self.assertEqual(data["next"]["action"], "report")
-        self.assertIn("grid", self.ok("status", self.run_dir))
-        body = ("QUESTION\nQ\n\nVERDICT\n[budget] More to find. [K01.1] leads.\n\n"
-                "COVERAGE\n3 rounds, budget | verified 12 of 12 | files read 2/2{}\n")
-        for extra, ok in (("", False), (" | new per round 4, 4, 4", True)):
-            with open(os.path.join(self.run_dir, "report.md"), "w", encoding="utf-8") as handle:
-                handle.write(body.format(extra))
-            code, data, _ = run("finalize", self.run_dir)
-            self.assertEqual(data["ok"], ok, data["problems"])
+        self.assertIn('http-equiv="refresh"', self.read("grid.html"))
+        done = self.ok("finalize", self.run_dir)
+        self.assertEqual((done["cells"], done["new_per_round"], done["stop"]),
+                         (12, "4, 4, 4", "budget (3 of 3 rounds)"))
         self.assertNotIn('http-equiv="refresh"', self.read("grid.html"))
-        shown = self.shown("report.html")
-        final = shown["report"]
-        self.assertEqual((final["verdict"], final["notice"], final["best"]),
-                         ("More to find. leads.", "budget", "K01.1"))
-        self.assertEqual(len(shown["rows"][0]["cells"]), 12)
+        shown = self.shown()
+        self.assertEqual((shown["done"], shown["notice"], shown["best"]), (True, "budget", "K01.1"))
         self.assertTrue(shown["rows"][0]["cells"][0]["proof"].startswith("object/app/a.py:2"))
+        self.assertEqual(self.read("list.txt").splitlines()[0], "001. entry 01 1 — [Money]")
+        self.assertEqual(self.ok("next", self.run_dir)["action"], "done")
         data = self.ok("extend", self.run_dir)  # "encore": one more round
         self.assertEqual((data["rounds"], data["next"]["grid_round"]), (4, "4 of 4"))
-        self.assertTrue(os.path.exists(os.path.join(self.run_dir, "report-1.md")))
         self.assertIn("entry 01 1", self.read("exclusions.md"))
+        self.assertIn('http-equiv="refresh"', self.read("grid.html"))
+        self.assertEqual(self.draw(4)["progress"]["cells"], 16)
+
+    def test_proof_gone_at_the_end_is_not_verified(self):
+        self.draw(1, over={"status": "confirmed", "evidence": GOOD})
+        self.ok("grid", self.run_dir, "--finish")
+        with open(os.path.join(self.run_dir, "object", "app", "a.py"), "w", encoding="utf-8") as handle:
+            handle.write("nothing\n")
+        self.assertEqual(self.ok("finalize", self.run_dir)["downgraded"], ["K01.1"])
+        self.assertEqual(self.shown()["rows"][0]["cells"][0]["kind"], "v2")
+
+    def test_a_source_not_read_is_said_on_the_page(self):
+        self.ok("blocked", self.run_dir, "https://example.invalid/x", "--detail", "404")
+        self.draw(4)
+        self.ok("grid", self.run_dir, "--finish")
+        self.assertEqual(len(self.ok("finalize", self.run_dir)["sources_not_read"]), 1)
+        self.assertEqual(self.shown()["notice"], "incomplete")
 
     def test_pages_follow_the_language(self):
         self.assertIn('<html lang="en">', self.read("grid.html"))
@@ -388,6 +387,53 @@ class TestPageAndReport(GridFixture):
         text = self.ok("grid", self.run_dir)
         self.assertIn("new cells per round: 4", text)
         self.assertRegex(text, r"Money +\+\+\+\+  4")
+
+
+class TestCriteria(GridFixture):
+    with_object = False
+    init_args = ("--rounds", "2", "--cells", "4", "--criterion", "real | Does it exist?",
+                 "--criterion", "own form | Has it its own form or use?")
+
+    def test_the_criteria_are_those_chosen_for_the_subject(self):
+        self.assertIn("- own form: Has it its own form or use?", self.read("framing.md"))
+        self.assertIn("- new: ", self.read("framing.md"))  # always there
+        self.assertNotIn("- useful:", self.read("framing.md"))
+        rnd = self.propose(2, files="none", Where="")
+        answers = {"new": True, "real": True, "own form": True}
+        self.assertIn("own form", self.judge(rnd, [self.check(rnd, 1), self.check(rnd, 2)])[2])
+        data = self.applied(rnd, [self.check(rnd, 1, criteria=answers), self.check(
+            rnd, 2, criteria=dict(answers, **{"own form": False}), reason="a variant")])
+        self.assertEqual((data["kept"], data["rejected"]), (1, 1))
+        self.assertIn("[OWN FORM] entry 01 2: a variant", self.read("exclusions.md"))
+
+    def test_a_criterion_needs_a_question(self):
+        path = os.path.join(self.tmp.name, "bad")
+        self.assertIn("name | yes/no question", run(
+            "init", path, "--mode", "explore", "--question", "Q", "--criterion", "real")[2])
+
+
+class TestStartingList(GridFixture):
+    with_object = False
+
+    def setUp(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+            f.write("001. Bar chart (Column) — [Comparison]\n\n002. Line chart — [Time]\n"
+                    "- Pie chart | Comparison\nBox-plot\n")
+        self.addCleanup(os.unlink, f.name)
+        self.init_args = ("--rounds", "1", "--cells", "4", "--list", f.name)
+        super().setUp()
+
+    def test_the_run_goes_on_from_a_list_the_user_has(self):
+        self.assertEqual([(r["name"], [c["title"] for c in r["cells"]]) for r in self.shown()["rows"]],
+                         [("Comparison", ["Bar chart (Column)", "Pie chart"]),
+                          ("Time", ["Line chart"]), ("Start", ["Box-plot"])])
+        self.assertIn("### Comparison (2)", self.read("exclusions.md"))
+        rnd = self.propose(4, family="Comparison", files="none", Where="")
+        data = self.applied(rnd, [self.reject(rnd, 1, "new", of="U1")]
+                            + [self.check(rnd, i) for i in (2, 3, 4)])
+        self.assertEqual((data["dup"], data["progress"]["cells"], data["progress"]["new_per_round"]),
+                         (1, 7, "3"))
+        self.assertEqual(self.read("list.txt").splitlines()[4], "005. entry 01 2 — [Comparison]")
 
 
 class TestSizes(GridFixture):

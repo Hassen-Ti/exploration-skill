@@ -1,6 +1,6 @@
 ---
 name: exclusion-exploration
-description: "Keeps asking what is missing from a list, round after round, and never adds the same thing twice: all the causes, flaws, risks, options, gaps, or every type of something. Toutes les causes, tous les types de, liste la plus complète, rien oublier, qu'est-ce qui manque, qu'est-ce qu'on a oublié, liste d'exclusion, audit exhaustif, root causes, every option, what did we miss. Give rounds x new cells (10x30): each round, a fresh agent brings what is not on the list, a script and a checker compare, and a heatmap grows by category; the run ends in a page of scored entries. Use for an observed problem (price, bug, KPI drop), a system, code, process or field to audit, a list to complete, or a plan. Not for factual or general why questions, a single cause already visible in the evidence, a quick list of ideas, or improving one line of reasoning (stimule-reflexion)."
+description: "Keeps asking what is missing from a list, round after round, and never adds the same thing twice: all the causes, flaws, risks, options, gaps, or every type of something. Toutes les causes, tous les types de, liste la plus complète, rien oublier, qu'est-ce qui manque, qu'est-ce qu'on a oublié, liste d'exclusion, audit exhaustif, root causes, every option, what did we miss. Give rounds x new cells (10x30): each round, one agent brings what is missing, a second compares it with the list, and a calendar heatmap grows by category. Can start from a list you already have. Use for an observed problem (price, bug, KPI drop), a system, code, process or field to audit, a list to complete, or a plan. Not for factual or general why questions, a single cause already visible in the evidence, a quick list of ideas, or improving one line of reasoning (stimule-reflexion)."
 argument-hint: "[quick | standard | ROUNDSxCELLS, e.g. 10x30] [explain | explore | complete] <subject or question>"
 ---
 
@@ -8,16 +8,16 @@ argument-hint: "[quick | standard | ROUNDSxCELLS, e.g. 10x30] [explain | explore
 
 **Goal:** cover a space of possibilities (causes, flaws, options, gaps, types of a thing) without duplicates or filler, then deliver a short report that keeps only what is useful and says what is proven.
 
-**Method:** sampling without replacement, with a quality score on every idea. Two numbers drive a run: the rounds, and the new cells each round must bring. Every round asks a fresh agent "is anything missing, and how many?", compares its answer with the exclusion list, adds what is accepted to the grid and asks again. What is drawn, kept or rejected, never comes back.
+**Method:** sampling without replacement, with a quality score on every idea. Two numbers drive a run: the rounds, and the new cells each round must bring. Every round asks a fresh agent "is anything missing, and how many?", has a second agent compare the answer with the exclusion list, adds what is accepted to the heatmap and asks again. What is drawn, kept or rejected, never comes back.
 
-**Principle:** a model on its own keeps returning to the same ideas. Forbidding what is already found sends it elsewhere. Forcing novelty also breeds trivial or false items, so a judge filters them and a verifier checks them.
+**Principle:** a model on its own keeps returning to the same ideas. Forbidding what is already found sends it elsewhere. Forcing novelty also breeds trivial or false items, so another agent filters and checks them.
 
 Reliability comes from five invariants. Breaking one is a defect of the run, and the report says so.
 
 1. **The state lives on disk, not in your memory.** `scripts/ledger.py` keeps the counters, angles, items, exclusion list and stop rule. It decides the next step, so two runs on the same input follow the same procedure.
 2. **Every role runs from a fixed prompt file** (`prompts/`), in a fresh subagent. Its output goes to a file that the ledger validates. Nothing is retyped from memory.
 3. **"Saturation" is earned.** In a grid run it means that the last round found nothing new with every file read (section 4a), and it is never proof that nothing is left. In an angle run, an angle closes only when a round on it **read everything it was given** and brought nothing new. An empty answer from a source that could not be read proves nothing: the angle stays open, then `blocked`, and the run is reported as incomplete. The run stops for saturation only after every angle is closed, a judged angle-gap round finds no new angle, and, in standard and deep profiles, a blind draw finds nothing new.
-4. **Every stop path ends with a reconciled report.** That covers saturation, budget, failure and interruption.
+4. **Every stop path ends with the deliverable**, which says how the run ended: the page and the list (grid run), or a reconciled report (angle run). That covers saturation, budget, failure and interruption.
 5. **Only verified items are called verified.** Their evidence is re-opened mechanically before delivery.
 
 `${CLAUDE_SKILL_DIR}` below is this skill's folder. If your harness shows it unreplaced, use the folder that contains this file.
@@ -94,8 +94,8 @@ Use `standard` by default. Use `quick` on a brevity request, or when framing fin
    - Copy anything that exists only in the chat (pasted text, screenshots, attachments) into `RUN_DIR/evidence/`: roles work from the run folder only. (Some harnesses copy the conversation into subagents anyway; the role files tell them to ignore it. If you see a role use it, note it in `log.md`.)
    - Set `--regulated` when the topic is health, law, tax or financial regulation.
 5. **Parts.** If the object is too large for one generator to read whole (about 1,500 lines, or several files or tables), list its parts with `--part`. Every angle must then see every part before it can close.
-6. **Known and ruled out.** Items the user already knows go in with `--known`. Items the user rules out go in with `--ruled-out`. The ruled-out items are verified like any other, so a wrong exclusion can come back.
-7. **Angles.** *Grid run:* fix none; the agents find the categories. Pass what the user asked to cover with `--want "..."`: the next agent starts with it. In EXPLAIN, always want "the observation is wrong (measurement, basis of comparison, data error)". *Angle run:* pick 4 to 8, written as `"name | one-line scope"`.
+6. **Known and ruled out.** A list the user already has goes in with `--list FILE`, one `name — [category]` per line: it fills the heatmap from the start, and the run goes on from there. A few known items go in with `--known`, and items the user rules out with `--ruled-out`; in an angle run the ruled-out items are verified like any other, so a wrong exclusion can come back.
+7. **Angles.** *Grid run:* fix none; the agents find the categories. Pass what the user asked to cover with `--want "..."`: the next agent starts with it. Choose the criteria (section 4a). In EXPLAIN, always want "the observation is wrong (measurement, basis of comparison, data error)". *Angle run:* pick 4 to 8, written as `"name | one-line scope"`.
    - Always include one cross-cutting angle: "interactions and combinations".
    - In EXPLAIN, the first angle is "the observation is wrong (measurement, basis of comparison, data error)".
    - In COMPLETE, use the section 4b list plus up to 3 domain angles, 10 at most in total.
@@ -108,7 +108,8 @@ Then run, for a grid:
 ```
 python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive [--object path] \
-  [--rounds N --cells N] [--title "..."] [--language fr] [--want "..."] [--criterion ...]
+  [--rounds N --cells N] [--title "..."] [--language fr] [--want "..."] [--list FILE] \
+  [--criterion "name | yes/no question"] ...
 ```
 
 or, for an angle run:
@@ -120,7 +121,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode
   [--role-model "<model the roles run on>"] [--max-minutes N]
 ```
 
-It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. `--max-minutes` gives a time budget on top of the rounds (a session with a time cap): divergence stops at 80% of it, so the report still gets written. If it returns a `warning` (the budget cannot saturate this many angles and parts), use fewer angles or a larger profile, or accept a "budget" stop and say so in the framing message. In interactive mode, send the framing to the user as one short message (the question as read, the mode, the angles, the grid or the profile, and the cost) and start without waiting, unless you are proposing the size of the grid. Apply any correction they send before phase 1 ends.
+It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. `--max-minutes` gives a time budget on top of the rounds (a session with a time cap): divergence stops at 80% of it, so the report still gets written. If it returns a `warning` (the budget cannot saturate this many angles and parts), use fewer angles or a larger profile, or accept a "budget" stop and say so in the framing message. In interactive mode, send the framing to the user as one short message (the question as read, the mode, the angles or the rounds and criteria, and the cost) and start without waiting, unless you are proposing the size of the grid. Apply any correction they send before phase 1 ends.
 
 **No shell or Python?** Keep `state.md` by hand with the same fields and rules, apply the stop rule in section 4 literally, and write "manual ledger (lower reliability)" in COVERAGE. Without the Agent tool, play the roles yourself one after the other, reading only each role's inputs, cap the run at the `quick` profile, and write "single-agent (anchoring risk)" in COVERAGE.
 
@@ -146,37 +147,37 @@ Rules for every role call:
 
 ## 4a. The grid
 
-`--title` at `init` is the question in 70 characters or fewer, as the page shows it. `--language` sets the language of the pages (English or French; any other falls back to English). One row is a category, one square is an entry, and its intensity is how far the entry is proven. There is no fixed frame: each round adds squares, and new categories add rows. The ledger writes `RUN_DIR/grid.html` at every step, and the open page reloads itself. In interactive mode, show that page when the run starts, with whatever your harness offers (send the file, open it, or give its path), and send it again after each round if the page cannot stay open. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text.
+**You orchestrate; two agents per round do the work.** One says what is missing, the other compares it with the list. The script judges nothing: it counts, keeps the list and draws.
+
+**The heatmap** is a calendar: one square per entry, one block per category, blocks side by side. It starts as an empty 10 x 10, fills up live, and its squares get smaller as the total grows. The intensity says how far an entry is proven; pink means being checked, a white outline means added last. The ledger rewrites `RUN_DIR/grid.html` at every step and the open page reloads itself. **Never replace it by another layout.** In interactive mode, show that page when the run starts, with whatever your harness offers (send the file, open it, or give its path), and send it again after each round if the page cannot stay open. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text. `--title` at `init` is the question in 70 characters or fewer, as the page shows it; `--language` sets the language of the page (English or French; any other falls back to English).
 
 Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists the exact steps.
 
 | action | what you do |
 |---|---|
 | `draw` | the four steps of a round, below. **One draw at a time, never in parallel**: each agent must see everything the previous ones found |
-| `verify`, `report`, `done` | as in section 4; `verify` covers the entries the checker could not settle |
+| `finish` | `ledger.py finalize RUN_DIR`, then deliver (section 6) |
+| `done` | delivered already |
 
 **A round.**
 
 1. **Ask again.** A fresh agent (`prompts/draw.md`) receives the whole exclusion list and answers: is anything missing, and how many? It brings `CELLS` new entries.
-2. **Compare with the list.** `ledger.py fill RUN_DIR` drops every entry whose name is already on the list, whatever its case, accents or plural, and refuses an agent that did not read the list whole. The rest appears on the grid as "being checked".
-3. **Accept.** The checker (`prompts/checker.md`) drops what is on the list in other words, and answers the five criteria.
-4. **Add.** `ledger.py record RUN_DIR` adds the accepted entries to the grid and to the exclusion list, under their category.
+2. **Show.** `ledger.py fill RUN_DIR` puts them on the heatmap as "being checked". It refuses an agent that did not read the list whole.
+3. **Compare.** The checker (`prompts/checker.md`), another fresh agent, reads the whole list and compares each entry **by meaning**: it names the closest entry and the difference. Then it answers the criteria, and looks for the proof.
+4. **Add.** `ledger.py record RUN_DIR` adds the accepted entries to the heatmap and to the exclusion list, under their category.
 
 A round must bring its cells: when some were rejected, the next `draw` belongs to the same round and asks only for the ones still missing, up to 3 agents per round. When an agent finds nothing new, the round closes short. Never pad it and never hide it: a short round shows that the bag is emptying. When `round_closed` is true, tell the user in one line: `say` holds the text ("Round 3 of 10: 30 new, 90 in all"). Do not ask whether to go on.
 
-**What an entry is.** Its type depends on the subject: a flaw in a program, a cause, a risk, an option, a hypothesis, an algorithm, a formula, or one of the things to list. Whatever the type, it must pass five criteria. The checker answers yes or no; the ledger, not a model, rejects an entry with a single no.
+**The criteria are chosen for the subject.** `new` (absent from the list, even under another name) is always there. Choose 2 to 4 others that fit, show them in the framing message so the user can change them, and pass each as `--criterion "name | yes/no question"`. A single "no" rejects the entry.
 
-| criterion | question | code when it fails |
-|---|---|---|
-| precise | one thing, clearly named? | `VAGUE` |
-| new | absent from the list, even in other words? | `DUP` |
-| specific | an answer to this question, not true of any subject? | `GENERIC` |
-| grounded | an openable source, or reasoning that can be checked? | `UNGROUNDED` |
-| useful | would one act differently, or miss it if it were absent? | `USELESS` |
+| subject | criteria to start from |
+|---|---|
+| a list of things (types, tools, methods) | `real`: does it exist, under a recognised name? `own form`: has it its own form or its own use? |
+| flaws, causes, risks, options, ideas (the default when none is given) | `precise`: one problem or proposal, in a clear situation? `specific`: swap the subject, does it become false? `grounded`: a source one can open, or reasoning one can check? `useful`: would one do something differently? |
 
 **Quality = value × reliability.** Value: 1 improves a detail, 2 changes a choice, 3 avoids a serious error. Reliability: verified 1, probable 0.5, not verified 0.25, refuted 0. Quoted evidence is re-opened when the draw is recorded; evidence that is not there drops the entry to probable. Reasoning alone is never more than probable.
 
-**When it stops.** After the number of rounds given, and only then; the report follows without a question. The user can stop earlier (`ledger.py grid RUN_DIR --finish`) or ask for more, during the run or after the report (`ledger.py grid RUN_DIR --more N`, or `ledger.py extend RUN_DIR --rounds N`): the exclusion list carries over. "Continue" or "encore" without a number is one more round.
+**When it stops.** After the number of rounds given, and only then; the final page follows without a question. The user can stop earlier (`ledger.py grid RUN_DIR --finish`) or ask for more, during the run or after it (`ledger.py grid RUN_DIR --more N`, or `ledger.py extend RUN_DIR --rounds N`): the exclusion list carries over. "Continue" or "encore" without a number is one more round.
 
 **Never say that everything was found.** Agents tend to say that little is missing and are wrong: `last_agent_says_missing` is an opinion, never a reason to stop. `new_per_round` is the fact to give: full rounds to the end mean there is more to find.
 
@@ -295,11 +296,14 @@ The verifier role file holds the details. Here is what you must not bend:
 
 ## 6. Report and delivery
 
+**A grid run has no report to write.** `ledger.py finalize RUN_DIR` opens every quoted proof again, then writes the final `grid.html`, the same heatmap where selecting a square shows what the entry is, what to do and the proof, and `list.txt`, everything found with one numbered line per entry. Show the page and give both paths. In the chat, write two or three lines: how many entries, how many new per round, and any source that could not be read (`sources_not_read`), then what to do first when the subject is a set of problems. Never paste the whole list unless asked. On health and regulated topics, send the person to a qualified professional for their own case, and give no dosing advice beyond the official leaflet.
+
+**An angle run ends with a report.**
+
 The writer follows `prompts/writer.md`:
 
 - a body of **450 words at most**, then an ANNEX that the ledger generates, with one line per item and its status;
 - VERDICT names only verified items, by id; a run that is not a plain saturation opens VERDICT with its stop token in English, `[incomplete]`, `[budget]`, `[failed]` or `[interrupted]`, whatever the report's language;
-- in a grid run, COVERAGE also states "new per round 30, 30, 22", and "files read X/Y" when there is an object;
 - COVERAGE states the mode, profile, "N rounds", the stop reason, angles, "verified X of Y", the coverage estimate or "not measured", failures, "N part(s) not examined", "N source(s) not read", a fallback model, and an object that changed during the run;
 - the annex lists every source not read, with where it failed;
 - the report is written in the user's language; quotes stay verbatim.
@@ -313,8 +317,6 @@ The writer follows `prompts/writer.md`:
 - lists under `evidence_not_rechecked` the items whose evidence is a URL or a query, which it cannot re-open; the annex says so.
 
 On problems, fix the report, or re-run the writer when items were downgraded, then run `finalize` again until it returns `ok`. After 3 failed attempts, `finalize --force` delivers the report with a "RECONCILIATION FAILED" banner listing the problems: an honest failure beats an endless loop.
-
-**Delivery of a grid run.** `finalize` also writes `report.html`, the deliverable, made to be understood at a glance: the same heatmap as during the run, one row per category and one small square per entry. Selecting a square shows the entry beside it: its name (60 characters), what it is (160), what to do (90) and the proof. The ledger refuses longer fields; the full detail opens on demand. The verdict and the first thing to do fit in two lines above. Show that page to the user with whatever your harness offers, and write in the chat only the VERDICT and the ACTION in plain words. `report.md` keeps the audited text and the annex. In a plain terminal, or if the page cannot be shown, deliver as below.
 
 **Delivery of an angle run.** Paste the report body (everything before the ANNEX) verbatim as your final message, followed by the path of `report.md`. Do not rewrite it into a second summary. In health and regulated topics, ACTION sends the person to a qualified professional (pharmacist, doctor, lawyer, chartered accountant) for their own case, and the report gives no dosing advice beyond the official leaflet.
 
@@ -331,8 +333,8 @@ RUN_DIR/
   evidence/       copies of chat-only evidence
   rounds/         rNN-candidates.md, rNN-verdicts.json
   verification/   <batch>.json and saved check outputs
-  grid.html       live page of a grid run, rewritten at every step
-  report.html     the deliverable of a grid run, written by finalize
+  grid.html       the heatmap of a grid run, live then final
+  list.txt        everything found in a grid run, one numbered line each
   status.json, annex.md, report.md, report-<n>.md (earlier reports after a resume)
   report.provisional.md   raw state as of the last save, until the report exists
   .ledger.lock    serialises ledger commands (parallel verifier batches)

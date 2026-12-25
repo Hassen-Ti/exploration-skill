@@ -55,8 +55,6 @@ ANNEX — all items
 <leave this line as it is: the ledger appends the table>
 ```
 
-**Grid run** (`status.json` has a `grid` object): VERDICT and ACTION are the headline of a page read at a glance. After the stop token, VERDICT is **one sentence of 15 words or fewer** saying what the reader must conclude. ACTION is **one sentence of 15 words or fewer**: the first thing to do. Use plain words a reader outside the run understands: no status name (`consistent`), no file name of the run. Cite the ids in both; the page hides them and the stop token, which it explains itself, so do not repeat in words that the run is not complete. For the rest, order KEY FINDINGS by the `Quality` line of `items.md`. In COVERAGE, copy `new_per_round` of the `grid` object as `new per round 30, 30, 22`, write `files read X/Y` when `files_read` is not `0/0`, and count draws as rounds ("14 rounds"). When the last rounds were still full, say that there is more to find, without a number: `last_agent_says_missing` is one agent's guess, never a fact to report. Never write that everything was found.
-
 In EXPLAIN, if more than about 20% of a measurable effect is unexplained, put "unexplained remainder" in TO SETTLE. For health and regulated topics, ACTION sends the person to a qualified professional for their own case, and the report gives no dosing advice beyond the official leaflet.
 
 ## Template, COMPLETE

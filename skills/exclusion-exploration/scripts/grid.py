@@ -6,10 +6,10 @@ compares the answer with the exclusion list, adds what is accepted, and asks
 again for what is still missing. Categories and cells pile up, so the heatmap
 grows from round to round.
 
-Nothing drawn comes back. The name of every entry, kept or rejected, is
-compared here with the whole list; a checker then catches the same idea in
-other words and answers five yes/no criteria. This module, not the model,
-turns the answers into a decision and a score:
+Nothing drawn comes back. Agents do the judging: one says what is missing,
+another compares each entry with the whole exclusion list, then answers the
+yes/no criteria chosen for the subject. This module only counts and applies
+the answers; it never decides that two entries are the same.
 
     quality = value (1 to 3) x reliability (1, 0.5, 0.25 or 0)
 
@@ -20,18 +20,21 @@ the rules, page.py the pages.
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import Any, Dict, List, Optional
 
 LEVELS = {"quick": (2, 6), "standard": (10, 30)}  # rounds x new cells per round; else "custom"
 MAX_ROUNDS, MAX_CELLS = 100, 50
 MAX_DRAWS = 3        # agents one round may use to bring its cells
 
-# Criterion -> code given to an entry that fails it. Order matters: the first
-# failed criterion names the rejection.
-CRITERIA = (("precise", "VAGUE"), ("new", "DUP"), ("specific", "GENERIC"),
-            ("grounded", "UNGROUNDED"), ("useful", "USELESS"))
-REJECT_CODES = {code for _, code in CRITERIA if code != "DUP"}
+# The criteria of a run: `new` always, then those chosen for its subject. The
+# first one answered no names the rejection.
+NEW = ("new", "Absent from the exclusion list, even under another name or as a special case?")
+IDEAS = (("precise", "One problem or proposal, in a clear situation?"),
+         ("specific", "Swap the subject for another: does it become false?"),
+         ("grounded", "A source one can open, or reasoning one can check?"),
+         ("useful", "Would one do something differently because of it?"))
+CODES = {"new": "DUP", "precise": "VAGUE", "specific": "GENERIC", "grounded": "UNGROUNDED",
+         "useful": "USELESS"}
 
 # No "assessed" here: an entry backed by reasoning alone is probable at best.
 CHECK_STATUSES = {"confirmed", "absent-confirmed", "consistent", "unverified", "refuted"}
@@ -72,11 +75,22 @@ def valid(item: Dict[str, Any]) -> bool:
     return item["state"] == "kept" and RELIABILITY.get(status_of(item), 1) > 0
 
 
-def decide(check: Dict[str, Any]) -> str:
+def criteria(given: List[str]) -> List[List[str]]:
+    """The criteria of a run from 'name | question' options, or the default ones."""
+    chosen = [[part.strip() for part in spec.partition("|")[::2]] for spec in given]
+    if any(not name or not question for name, question in chosen):
+        raise ValueError("--criterion is 'name | yes/no question'")
+    out = [list(NEW)] + [c for c in chosen or map(list, IDEAS) if c[0].lower() != "new"]
+    if len({name.lower() for name, _ in out}) != len(out):
+        raise ValueError("criterion names must be distinct")
+    return out
+
+
+def decide(state: Dict[str, Any], check: Dict[str, Any]) -> str:
     """KEEP, or the code of the first criterion answered no."""
-    for name, code in CRITERIA:
+    for name, _ in state["grid"]["criteria"]:
         if check["criteria"][name] is not True:
-            return code
+            return CODES.get(name, name.upper())
     return "KEEP"
 
 
@@ -91,17 +105,20 @@ def size_problem(entry: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def shape_problem(check: Dict[str, Any]) -> Optional[str]:
+def shape_problem(state: Dict[str, Any], check: Dict[str, Any]) -> Optional[str]:
     """Why a check cannot be used, or None."""
+    names = [name for name, _ in state["grid"]["criteria"]]
     answers = check.get("criteria")
     if not isinstance(answers, dict) or any(
-            not isinstance(answers.get(name), bool) for name, _ in CRITERIA):
-        return "criteria must answer true or false to " + ", ".join(n for n, _ in CRITERIA)
-    if decide(check) != "KEEP":
+            not isinstance(answers.get(name), bool) for name in names):
+        return "criteria must answer true or false to " + ", ".join(names)
+    if decide(state, check) != "KEEP":
         return None if str(check.get("reason") or "").strip() else "a rejected entry needs a reason"
     problem = size_problem(check)
     if problem:
         return problem
+    if state["items"] and not str(check.get("closest") or "").strip():
+        return "closest is empty: name the nearest entry of the list and the difference"
     if check.get("value") not in (1, 2, 3):
         return "value must be 1, 2 or 3 (0 is a rejection)"
     if check.get("status") not in CHECK_STATUSES:
@@ -110,38 +127,6 @@ def shape_problem(check: Dict[str, Any]) -> Optional[str]:
             not str(check.get("evidence") or "").strip():
         return f"status {check['status']} needs evidence with a locator"
     return None
-
-
-# --- the exclusion list ----------------------------------------------------
-
-
-def key_of(name: str) -> str:
-    """A name without case, accents, punctuation or plural, for comparison."""
-    plain = "".join(c for c in unicodedata.normalize("NFKD", str(name)) if not unicodedata.combining(c))
-    words = re.findall(r"\w+", plain.casefold())
-    return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words)
-
-
-def listed(state: Dict[str, Any]) -> Dict[str, str]:
-    """Every name already drawn, kept or rejected, and the id that holds it."""
-    out: Dict[str, str] = {}
-    for item in state["items"]:
-        key = key_of(item["label"])
-        if key:
-            out.setdefault(key, item["id"])
-    return out
-
-
-def repeats(state: Dict[str, Any], entries: List[Dict[str, Any]]) -> Dict[str, str]:
-    """Entries whose name is already on the list, or twice in this batch."""
-    seen, out = listed(state), {}
-    for entry in entries:
-        key = key_of(entry["label"])
-        if key in seen:
-            out[entry["id"]] = seen[key]
-        elif key:
-            seen[key] = entry["id"]
-    return out
 
 
 # --- the candidates file ---------------------------------------------------
@@ -282,12 +267,28 @@ def families(state: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
+def names(state: Dict[str, Any]) -> str:
+    """Everything found, one line each, in the order it was found."""
+    family = {i["id"]: f["name"] for f in families(state) for i in f["items"] if valid(i)}
+    rows = [(i["label"], family[i["id"]]) for i in state["items"] if i["id"] in family]
+    return "".join(f"{n:03d}. {label} — [{name}]\n" for n, (label, name) in enumerate(rows, 1))
+
+
+LINE_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])?\s*(.+?)\s*(?:(?:—|–|-)\s*\[(.+)\]|\|\s*(.+?))?\s*$")
+
+
+def read_names(text: str) -> List[List[str]]:
+    """[name, category] for each line of a list the user already has."""
+    found = [LINE_RE.match(line).groups() for line in text.splitlines() if line.strip()]
+    return [[name, first or second or ""] for name, first, second in found]
+
+
 def summary(state: Dict[str, Any]) -> Dict[str, Any]:
     grid, files = state["grid"], readable_files(state)
     drawn = [r for r in grid["rounds"] if r["draws"]]
     return {"rounds": f"{sum(r['closed'] for r in drawn)} of {grid['planned']}",
             "cells_per_round": grid["cells"],
-            "cells": sum(valid(i) for i in state["items"]),
+            "cells": sum(valid(i) for f in families(state) for i in f["items"]),
             "new_per_round": yields(state),
             "last_agent_says_missing": drawn[-1]["missing"] if drawn else "",
             "categories": {f["name"]: len(f["items"]) for f in families(state)},
