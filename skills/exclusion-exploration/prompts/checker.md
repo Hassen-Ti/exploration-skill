@@ -48,6 +48,16 @@ Try to refute the idea first, then give one `status`:
 
 Write `label`, `change`, `reason` and `item` in the language of the question in `framing.md`: they are shown to the user as they are.
 
+**An idea is a card read in 15 seconds.** The script refuses longer fields. Use plain words that someone outside the field understands, one sentence per field:
+
+| field | at most | says |
+|---|---|---|
+| `label` | 60 characters | the problem or the proposal, with its effect: "Two invoices can get the same number", not "Non-atomic timestamp identifier" |
+| `why` | 160 characters | how it happens or how it works, with one concrete example |
+| `change` | 90 characters | what to do differently |
+
+`item` holds the full detail (mechanism, limits, formula, steps of an algorithm) and opens on demand.
+
 Write `RUN_DIR/rounds/r<ROUND>-verdicts.json`: plain JSON, UTF-8, one check per idea.
 
 ```json
@@ -59,9 +69,9 @@ Write `RUN_DIR/rounds/r<ROUND>-verdicts.json`: plain JSON, UTF-8, one check per 
   "checks": [
     {"candidate": "C<ROUND>.1",
      "criteria": {"precise": true, "new": true, "specific": true, "grounded": true, "useful": true},
-     "label": "<12 words or fewer>", "type": "flaw", "location": "object/file.py:12",
+     "label": "<60 characters>", "why": "<160 characters>", "type": "flaw", "location": "object/file.py:12",
      "swap_test": "<why it is false for another subject>",
-     "change": "<what one would do differently>",
+     "change": "<90 characters>",
      "value": 3, "status": "confirmed", "evidence": "object/file.py:12 \"...\"",
      "item": "<the idea, tightened: mechanism, then proof>"},
     {"candidate": "C<ROUND>.2",

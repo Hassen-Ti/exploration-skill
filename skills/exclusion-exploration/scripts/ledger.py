@@ -49,7 +49,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import grid  # noqa: E402  (sibling module: rules and page of a grid run)
+import grid  # noqa: E402  (sibling module: rules and live page of a grid run)
+import report_page  # noqa: E402  (sibling module: final page of a grid run)
 
 try:  # POSIX file lock; without it (Windows) commands are not serialised
     import fcntl
@@ -1155,7 +1156,7 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
             continue
         item = _make_item(state, inv, rnd, len(kept) + 1, dict(
             check, angle=angle_id, priority=check["value"]), angle_id)
-        item.update(kind=check.get("type", ""), change=check["change"],
+        item.update(kind=check.get("type", ""), why=check["why"], change=check["change"],
                     swap_test=check["swap_test"])
         if check["status"] != "unverified":
             item["verification"] = {"status": check["status"], "batch": f"r{rnd}",
@@ -2486,7 +2487,7 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
     page = None
     if state.get("grid") and (not problems or forced):
         page = _path(args.run_dir, "report.html")
-        _atomic_write(page, grid.render_html(state, body))
+        _atomic_write(page, report_page.render(state, body, args.language))
     status_data = summary(state)
     status_data["forced"] = forced
     _atomic_write(_path(args.run_dir, "status.json"),
@@ -2661,6 +2662,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("run_dir")
     p.add_argument("--force", action="store_true",
                    help=f"after {FORCE_AFTER} failed attempts: deliver with a banner")
+    p.add_argument("--language", default="en",
+                   help="grid run: language of report.html (en or fr; others fall back to en)")
     p.set_defaults(func=cmd_finalize)
     return parser
 

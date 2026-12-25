@@ -1,6 +1,6 @@
 {
   "name": "exclusion-exploration",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Exhaustive, duplicate-free exploration of causes, flaws, risks, options or gaps. Fresh subagents take turns, each with a new angle and ideas nobody had, and fill a live grid. A checker scores each idea (value x reliability), and a script decides when to stop and builds a page of scored ideas, best first.",
   "author": {
     "name": "Hassen-Ti",

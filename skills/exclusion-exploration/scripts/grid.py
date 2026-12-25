@@ -34,6 +34,10 @@ RELIABILITY = {"confirmed": 1.0, "absent-confirmed": 1.0, "assessed": 1.0,
                "consistent": 0.5, "refuted": 0.0, "assessed-no": 0.0}
 UNVERIFIED_WEIGHT = 0.25
 MAX_VALUE = 3
+# An idea is a card read in about 15 seconds: characters asked for each field.
+# A field up to SLACK longer passes, so a batch is not redone for three letters.
+CARD = {"label": 60, "why": 160, "change": 90}
+SLACK = 1.25
 MIN_SOLID = 3        # an angle with fewer valid ideas is too weak for a row (see min_solid)
 WINDOW = 5           # draws the yield is measured on
 LOW_YIELD = 0.10     # share of the best possible score below which to stop
@@ -91,6 +95,12 @@ def shape_problem(check: Dict[str, Any], label_max: int) -> Optional[str]:
                      ("change", "what one would do differently")):
         if not str(check.get(key) or "").strip():
             return f"{key} is empty: say {why}, or answer the criterion no"
+    if not str(check.get("why") or "").strip():
+        return "why is empty: say how the problem or the proposal works"
+    for key, size in CARD.items():
+        if len(str(check[key])) > size * SLACK:
+            return (f"{key} has {len(str(check[key]))} characters: rewrite it in {size}, "
+                    "the details go in item")
     if check.get("value") not in (1, 2, 3):
         return "value must be 1, 2 or 3 (0 is a rejection)"
     if check.get("status") not in CHECK_STATUSES:
@@ -303,47 +313,11 @@ def render_text(state: Dict[str, Any]) -> str:
     return "\n".join(out)
 
 
-SECTION_RE = re.compile(r"^#* ?\**(QUESTION|VERDICT|KEY FINDINGS|RULED OUT|TO SETTLE|"
-                        r"ASSUMED GOAL AND LIMITS|IDEA \(FINAL VERSION\)|WHAT WAS ADDED|"
-                        r"DECISIONS FOR YOU|REJECTED|REMAINING BLIND SPOTS|COVERAGE|ACTION)\b[^\n]*$",
-                        re.MULTILINE)
-
-
-NOTICE = {"budget": "Stopped before running dry: there is probably more to find.",
-          "incomplete": "Incomplete: something could not be read.",
-          "failed": "Incomplete: the run failed before the end.",
-          "interrupted": "Incomplete: the run was interrupted."}
-
-
-def deliverable(state: Dict[str, Any], body: str) -> Dict[str, Any]:
-    """What report.html shows above the grid: the writer's verdict and action,
-    and the ideas in order of quality, straight from the ledger."""
-    parts = SECTION_RE.split(body)
-    text = {name: chunk.strip() for name, chunk in zip(parts[1::2], parts[2::2])}
-    names = {a["id"]: a["name"] for a in state["investigations"][0]["angles"]}
-    ideas = [{"id": i["id"], "title": i["label"], "status": status_of(i), "value": i["priority"],
-              "quality": quality(i), "change": i.get("change", ""), "location": i["location"],
-              "proof": (i.get("verification") or {}).get("evidence") or "",
-              "angle": names.get(i["angle"], "")}
-             for i in state["items"] if valid(i)]
-    ideas.sort(key=lambda i: -i["quality"])
-    token = re.match(r"\[(\w+)\]", text.get("VERDICT", ""))
-    plain = {k: re.sub(r"\s*\[(?:[KUX]\d[\d.]*(?:,\s*)?)+\]|^\[\w+\]\s*", "", v)
-             for k, v in text.items() if k in ("VERDICT", "ACTION")}  # ids stay on the ideas
-    return {"verdict": plain.get("VERDICT", ""), "action": plain.get("ACTION", ""),
-            "notice": NOTICE.get(token.group(1), "") if token else "",
-            "coverage": text.get("COVERAGE", ""), "final_idea": text.get("IDEA (FINAL VERSION)", ""),
-            "ideas": ideas}
-
-
-def render_html(state: Dict[str, Any], body: Optional[str] = None) -> str:
+def render_html(state: Dict[str, Any]) -> str:
     """Self-contained page, rewritten at every step and reloading itself
-    while the run goes on. With the body of the report, it is the final
-    deliverable instead: verdict, ideas by quality, then the grid. Ideas are untrusted text: they travel as JSON with
+    while the run goes on. Ideas are untrusted text: they travel as JSON with
     `<` escaped and reach the page through textContent only."""
     data = view(state)
-    if body is not None:
-        data.update(report=deliverable(state, body), now=None)
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c") \
         .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     refresh = '<meta http-equiv="refresh" content="5">' if data["now"] else ""
@@ -379,16 +353,6 @@ button.c{cursor:pointer}button.c:hover,button.c:focus-visible{outline:2px solid 
 .wide .row{align-items:stretch}.wide .row b,.wide .row i{align-self:center}
 .wide .leg .c{min-height:20px;padding:0;place-items:center}
 .wide .c.e{place-items:center}
-.wide.done .cols{grid-template-columns:minmax(0,1fr)}
-#report p{white-space:pre-line;overflow-wrap:anywhere}
-#verdict{font-size:20px;color:#fff;max-width:60ch;margin-bottom:12px}#notice{border-left:3px solid var(--pink);padding-left:12px}#ideas{margin-top:0}#report h2{margin-top:28px}
-#ideas{counter-reset:i;margin-bottom:12px}
-#ideas li{counter-increment:i;display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:12px;padding:16px 0;border-top:1px solid #234a6c}
-#ideas li::before{content:counter(i);grid-row:1/4;color:var(--sky);font-size:20px;font-weight:300}
-#ideas h3{margin:0;font-size:17px;line-height:1.3;overflow-wrap:anywhere}
-#ideas p{grid-column:2/-1;margin:4px 0 0}#cover{font-size:14px}#ideas .proof{font-size:14px}
-.tag{align-self:start;font-size:13px;font-weight:600;padding:2px 9px;border-radius:3px;border:1px solid;color:#0a2540;white-space:nowrap}.tag.u{color:#fff}
-#report button.more{background:none;border:1px solid var(--line);border-radius:3px;color:#fff;font:inherit;padding:8px 14px;cursor:pointer;margin-bottom:32px}
 #info{min-height:70px;margin-top:14px;overflow-wrap:anywhere}
 ul{list-style:none;margin:0 0 26px;padding:0}
 .leg{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--soft)}
@@ -397,15 +361,13 @@ ul{list-style:none;margin:0 0 26px;padding:0}
 .facts span:last-child{text-align:end}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.row{gap:3px;grid-template-columns:78px repeat(var(--n),minmax(0,1fr)) 32px}.row b{font-size:12px}.c{font-size:11px}
 .wide .row{grid-template-columns:repeat(var(--n),minmax(0,1fr));margin-bottom:14px}.wide .row b{grid-column:1/-1;font-size:14px}.wide .row i{display:none}.wide .c{font-size:12px;padding:6px}}
-@media print{body{background:#fff;color:#000}p,#verdict,.row i,.leg,h2,#ideas li::before{color:#222}#info,.more{display:none}}
 </style></head><body><main>
 <h1 id="q"></h1><p id="now"></p>
-<section id="report" hidden><p id="verdict"></p><p id="notice"></p><div id="action"></div><div id="final"></div><h2>Ideas, best first</h2><ol id="ideas" style="list-style:none;padding:0"></ol><button class="more" hidden></button></section>
 <div class="cols"><section><div id="grids"></div>
 <p id="info" aria-live="polite">Select a cell to read the idea.</p>
 <ul class="leg"><li><span class="c v"></span>Verified</li><li><span class="c p"></span>Probable</li><li><span class="c u"></span>Not verified</li><li><span class="c x">×</span>Refuted</li><li><span class="c w"></span>Being checked</li><li><span class="c e">–</span>Nothing more found</li></ul>
 <p id="key">The number in a cell is the value of the idea: 1 improves a detail, 2 changes a choice, 3 avoids a serious error.</p>
-</section><section><h2>Progress</h2><ul class="facts" id="facts"></ul><p id="cover"></p></section></div></main>
+</section><section><h2>Progress</h2><ul class="facts" id="facts"></ul></section></div></main>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
 const d=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
@@ -414,16 +376,8 @@ const K={confirmed:['v','verified'],'absent-confirmed':['v','verified'],assessed
 const kind=s=>K[s]||['u','not verified'],num=x=>Math.round(x*100)/100;
 document.documentElement.style.setProperty('--n',d.cells);
 $('q').textContent=d.question;
-const n=d.now,wide=d.cells<=5,R=d.report;
+const n=d.now,wide=d.cells<=5;
 if(wide){document.body.classList.add('wide');$('key').textContent='Quality, at the end of a row, is the value of each idea (1 to 3) times its reliability.'}
-if(R){document.body.classList.add('done');$('report').hidden=false;$('verdict').textContent=R.verdict;$('notice').textContent=R.notice;$('notice').hidden=!R.notice;
-const block=(id,h,x)=>{if(x)$(id).append(el('h2','',h),el('p','',x))};
-block('final','The idea, completed',R.final_idea);block('action','What to do first',R.action);$('cover').textContent=R.coverage;$('now').hidden=true;
-const more=document.querySelector('.more');
-R.ideas.forEach((i,j)=>{const[k,w]=kind(i.status),l=el('li');l.hidden=j>=10;l.append(el('h3','',i.title),el('span','tag '+k,`${w}, value ${i.value}`));
-if(i.change)l.append(el('p','',i.change));
-l.append(el('p','proof',[i.id,i.angle,i.proof||i.location].filter(Boolean).join(' · ')));$('ideas').append(l)});
-if(R.ideas.length>10){more.hidden=false;more.textContent=`Show the other ${R.ideas.length-10} ideas`;more.onclick=()=>{document.querySelectorAll('#ideas li').forEach(l=>l.hidden=false);more.hidden=true}}}
 $('now').textContent=n?`${n.role} at work${n.angle?' on: '+n.angle:''}`:d.stop?`Finished: ${d.stop}`:'Waiting for your go-ahead.';
 const row=(name,cells,work)=>{const r=el('div','row');r.append(el('b','',name));let q=0;
 for(let i=0;i<d.cells;i++){const c=cells[i];if(!c){r.append(work&&work[i]!==undefined?cell('w',wide?work[i]:'',`${name}: ${work[i]} (being checked)`):el('span','c e',cells.length?'–':''));continue}

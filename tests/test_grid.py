@@ -60,7 +60,7 @@ class GridFixture(unittest.TestCase):
     def check(self, rnd, i, **over):
         base = {"candidate": f"C{rnd}.{i}", "criteria": dict(YES), "label": f"idea {rnd}-{i}",
                 "location": "object/app/a.py:2", "swap_test": "false for a bakery",
-                "change": "round it", "value": 2, "status": "consistent", "item": "text"}
+                "why": "cents are lost", "change": "round it", "value": 2, "status": "consistent", "item": "text"}
         base.update(over)
         return base
 
@@ -186,7 +186,8 @@ class TestQuality(GridFixture):
         before = self.state()
         cases = [({"criteria": {"precise": True}}, "true or false"),
                  ({"criteria": dict(YES, precise="yes")}, "true or false"),
-                 ({"swap_test": ""}, "swap_test"), ({"change": " "}, "change"),
+                 ({"swap_test": ""}, "swap_test"), ({"change": " "}, "change"), ({"why": ""}, "why"),
+                 ({"why": "x" * 201}, "201 characters"), ({"label": "x" * 76}, "label has 76"),
                  ({"value": 0}, "value"), ({"status": "assessed"}, "status"),
                  ({"status": "confirmed"}, "needs evidence"),
                  ({"criteria": dict(YES, useful=False)}, "reason"),
@@ -323,11 +324,14 @@ class TestPageAndReport(GridFixture):
             self.assertEqual(data["ok"], ok, data["problems"])
         self.assertNotIn('http-equiv="refresh"', self.read("grid.html"))
         page = self.read("report.html")
-        shown = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))["report"]
-        self.assertEqual((shown["verdict"], len(shown["ideas"])),
-                         ("More to find. leads.", 12))
-        self.assertIn("more to find", shown["notice"])
-        self.assertTrue(shown["ideas"][0]["proof"].startswith("object/app/a.py:2"))
+        shown = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))
+        self.assertEqual((shown["verdict"], len(shown["ideas"]), len(shown["rows"])),
+                         ("More to find. leads.", 12, 4))
+        self.assertIn("more to find", shown["foot"])
+        self.assertEqual(shown["ideas"][0], "K01.1")  # cited in the verdict: first among equals
+        self.assertTrue(shown["rows"][0]["cells"][0]["proof"].startswith("object/app/a.py:2"))
+        self.ok("finalize", self.run_dir, "--language", "fr")
+        self.assertIn('<html lang="fr">', self.read("report.html"))
         data = self.ok("extend", self.run_dir)
         self.assertEqual((data["grid"], data["next"]["action"]), (2, "draw"))
         self.assertTrue(os.path.exists(os.path.join(self.run_dir, "report-1.md")))
