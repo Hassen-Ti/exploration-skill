@@ -2,6 +2,13 @@
 
 A Claude Code plugin that finds **all** the causes, flaws, risks, options or gaps of a subject, **without duplicates**, and ends **every time** in a **short report of verified insights**.
 
+Measured once against a single plain session on the same subject (`bench/results/v2-self-pass/`):
+
+- the plugin found 83 items and the session 75, with 44 in common;
+- the plugin cost about 15.6× the tokens;
+- what the extra cost buys: saved, re-checked evidence, a resumable ledger, and a report that states its own gaps;
+- a quick-profile run that stops on budget is **not** exhaustive, and its report says so.
+
 Fresh subagents propose items in rounds, each one forbidden from repeating anything already found or rejected (the exclusion list). A judge rejects filler, a verifier checks each claim against evidence, and a small Python ledger keeps the state, schedules the rounds and decides when to stop. A crash, a rate limit or a context compaction therefore never loses the run. Every stop path, whether saturation, budget, failure or interruption, ends with a reconciled report.
 
 ## Install
