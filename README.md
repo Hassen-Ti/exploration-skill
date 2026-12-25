@@ -61,17 +61,19 @@ There are three modes:
 - **EXPLORE**: audit a system, code or field.
 - **COMPLETE**: fill the gaps of your plan without rewriting it.
 
-| Level | Grid | Agent calls | Tokens (estimate) |
+The grid is always 10 x 10. The level sets how much of it is filled:
+
+| Level | Filled | Agent calls | Tokens (estimate) |
 |---|---|---|---|
 | `quick` | 4 angles x 3 ideas = 12 | 8–12 | about 1 million |
 | `standard` | 10 angles x 3 ideas = 30 | 20–30 | 2 to 3 million |
-| your size, such as `6x5` | 3 to 10 angles x 3 to 10 ideas | 2 per angle, a few more if some are weak | about 0.2 million per angle |
+| your size, such as `6x5` or `10x10` | 3 to 10 angles x 3 to 10 ideas | 2 per angle, a few more if some are weak | about 0.2 million per angle |
 
 If you give no size, Claude proposes one and waits for your answer. The number of angles sets the price; more ideas per angle cost little. No grid run has been timed or measured yet.
 
 ## What you get
 
-`report.html`, one page that opens in any browser and is understood at a glance: the heatmap, with a two-line verdict above it. One cell is one idea; select it to read it beside the heatmap: a title (60 characters), why (160), what to do (90) and the proof. `report.md` holds the audited text and the full list. While the run goes on, `grid.html` shows the grid filling up.
+`report.html`, one page that opens in any browser and is understood at a glance: a calendar heatmap, with a two-line verdict above it. One cell is one idea; select it to read it beside the heatmap: a title (60 characters), why (160), what to do (90) and the proof. `report.md` holds the audited text and the full list. While the run goes on, `grid.html` shows the grid filling up.
 
 The earlier method, with angles frozen at the start and mined over several rounds, is still there: ask for an "angle run".
 

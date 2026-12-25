@@ -52,15 +52,15 @@ Then choose the kind of run:
 - **Grid run, the default, in every mode** (section 4a): agents choose the angles one after the other, and the grid fills up live. The user decides after each grid whether to go on.
 - **Angle run** (section 4): you freeze 4 to 8 angles at the start and each one is mined over several rounds. Use it when the user asks for it, for a part-by-part audit of an object too large for one agent to read, or in EXPLAIN when causes must be dug into recursively.
 
-**The size of the grid** has three levels:
+**The grid is always shown as 10 x 10** (10 angles, 10 ideas each). The level sets how much of it is filled:
 
-| level | grid (angles x ideas) | role calls |
+| level | filled (angles x ideas) | role calls |
 |---|---|---|
 | `quick` | 4 x 3 = 12 ideas | 8, up to 12 with weak angles |
 | `standard` | 10 x 3 = 30 ideas | 20, up to 30 |
 | custom | what the user gives, such as `6x5`: `--rows 6 --cells 5` (3 to 10 each) | 2 per angle |
 
-- The user named a level or a size: use it.
+- The user named a level or a size: use it. `10x10` fills the whole grid.
 - Otherwise, interactive: **propose one** in the framing message, in one sentence with the reason and the cost, then wait for the answer. A small object or a narrow question: `quick`. A broad subject: `standard`. Few angles that each hide many cases (a validation function, a contract): fewer angles and more ideas, such as 5 x 8. Many separate domains: 10 angles.
 - Otherwise, headless: `standard`.
 
@@ -146,7 +146,7 @@ Rules for every role call:
 
 ## 4a. The grid
 
-`--language` at `init` sets the language of the pages (English or French; any other falls back to English). One row is an angle, one cell is an idea, and the colour of a cell is how far the idea is proven. The ledger writes `RUN_DIR/grid.html` at every step, and the open page reloads itself. When a run starts in interactive mode, show that page to the user with whatever your harness offers (send the file, open it, or give its path) and send it again after each grid. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text.
+`--language` at `init` sets the language of the pages (English or French; any other falls back to English). One row is an angle, one cell is an idea, and the intensity of a cell is how far the idea is proven, as in a calendar heatmap. Empty cells stay dim. The ledger writes `RUN_DIR/grid.html` at every step, and the open page reloads itself. When a run starts in interactive mode, show that page to the user with whatever your harness offers (send the file, open it, or give its path) and send it again after each grid. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text.
 
 Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists the exact steps.
 

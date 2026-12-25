@@ -18,7 +18,8 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 MIN_SIZE, MAX_SIZE = 3, 10
-LEVELS = {"quick": (4, 3), "standard": (10, 3)}  # angles x ideas; any other size is "custom"
+FRAME = 10           # the grid shown is always FRAME x FRAME; the level sets how much is filled
+LEVELS = {"quick": (4, 3), "standard": (10, 3)}  # angles x ideas filled; else "custom"
 
 # Criterion -> code given to an idea that fails it. Order matters: the first
 # failed criterion names the rejection.
@@ -286,7 +287,7 @@ def render_text(state: Dict[str, Any]) -> str:
             else:
                 loose += found
         for name, found in rows + ([("(loose ideas)", loose)] if loose else []):
-            marks = "".join(MARK.get(status_of(i), ".") for i in found).ljust(cells, "-")
+            marks = "".join(MARK.get(status_of(i), ".") for i in found).ljust(cells, "-").ljust(FRAME)
             out.append(f"  {name[:28]:28} {marks}  {sum(quality(i) for i in found):g}")
-    out.append("# verified   + probable   . not verified   x refuted   - empty   | quality")
+    out.append("# verified   + probable   . not verified   x refuted   - nothing more found   | quality")
     return "\n".join(out)

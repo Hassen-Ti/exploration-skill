@@ -326,6 +326,7 @@ class TestPageAndReport(GridFixture):
         page = self.read("report.html")
         shown = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))
         final = shown["report"]
+        self.assertEqual(shown["frame"], 10)
         self.assertEqual((final["verdict"], final["notice"], final["best"]),
                          ("More to find. leads.", "budget", "K01.1"))
         self.assertEqual([len(r["cells"]) for r in shown["grids"][0]["rows"]], [3, 3, 3, 3])
@@ -352,6 +353,11 @@ class TestLevels(GridFixture):
         self.ok("init", path, "--mode", "explore", "--question", "Q", "--language", "fr")
         with open(os.path.join(path, "grid.html"), encoding="utf-8") as handle:
             self.assertIn("Au travail maintenant", handle.read())
+
+    def test_the_frame_is_always_ten_by_ten(self):
+        self.draw(3)
+        data = json.loads(re.search(r'id="data">(.*?)</script>', self.read("grid.html"), re.S).group(1))
+        self.assertEqual((data["frame"], len(data["grids"][0]["rows"][0]["cells"])), (10, 3))
 
     def test_three_levels(self):
         self.assertEqual(self.size("--profile", "quick"), (4, 3, "quick"))

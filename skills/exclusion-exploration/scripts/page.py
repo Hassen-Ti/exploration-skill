@@ -1,4 +1,6 @@
-"""The heatmap of a grid run: one row per angle, one small cell per idea.
+"""The calendar heatmap of a grid run: one row per angle, one small square per
+idea, one hue whose intensity says how far the idea is proven.
+The frame is always 10 x 10: the level of the run sets how much of it is filled.
 
 `live` is grid.html, rewritten at every step: the heatmap, who is working and
 the exclusion list. `final` is report.html: the same heatmap, and the idea of
@@ -24,7 +26,7 @@ TEXT = {
     "en": {"sum": "Grid {g}: {n} ideas, {v} verified", "angle": "Angle", "grid": "Grid",
            "other": "Other ideas", "pick": "Select a cell to read the idea.",
            "v3": "Verified", "v2": "Probable", "v0": "Not verified", "bl": "Refuted",
-           "no": "Nothing more on this angle", "on": "Being checked",
+          "on": "Being checked",
            "why": "Why", "change": "What to do", "proof": "Proof", "more": "Full detail",
            "first": "Do this first:", "final": "The idea, completed",
            "now": "Working now", "list": "Exclusion list", "ideas": "{n} ideas",
@@ -39,7 +41,7 @@ TEXT = {
     "fr": {"sum": "Grille {g} : {n} idées, dont {v} vérifiées", "angle": "Angle", "grid": "Grille",
            "other": "Autres idées", "pick": "Touche une case pour lire l’idée.",
            "v3": "Vérifiée", "v2": "Probable", "v0": "Pas vérifiée", "bl": "Réfutée",
-           "no": "Rien de plus sur cet angle", "on": "En cours de contrôle",
+          "on": "En cours de contrôle",
            "why": "Pourquoi", "change": "Quoi faire", "proof": "Preuve", "more": "Détail complet",
            "first": "À faire en premier :", "final": "L’idée complétée",
            "now": "Au travail maintenant", "list": "Liste d’exclusion", "ideas": "{n} idées",
@@ -83,8 +85,7 @@ def heatmap(state: Dict[str, Any]) -> Dict[str, Any]:
             else:
                 loose += cells
         grids.append({"rows": rows, "loose": loose})
-    return {"question": state["investigations"][0]["question"], "rows": state["grid"]["rows"],
-            "columns": state["grid"]["cells"], "grids": grids, "now": state["grid"].get("now"),
+    return {"question": state["investigations"][0]["question"], "frame": grid.FRAME, "grids": grids, "now": state["grid"].get("now"),
             "agent": len(state["grid"]["draws"]) + 1,
             "lang": language if language in TEXT else "en", "text": TEXT.get(language, TEXT["en"])}
 
@@ -133,24 +134,19 @@ h1{font-weight:300;font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0;max-
 h2{font-size:18px;line-height:1.3;margin:0 0 10px;color:var(--sky)}
 p{margin:0}
 .lead{color:var(--soft);max-width:64ch;margin-top:10px}
-.cols{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:clamp(24px,4vw,48px);align-items:start;margin-top:28px}
-.few .cols{grid-template-columns:minmax(0,370px) minmax(0,1fr)}
+.cols{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:start;margin-top:28px}
 #sum{font-weight:600;margin-bottom:12px}
-.row{display:grid;grid-template-columns:104px repeat(var(--n),minmax(0,44px)) 46px;gap:4px;align-items:center;margin-bottom:4px}
-.few .row{grid-template-columns:minmax(0,1fr) repeat(var(--n),44px) 40px}
-.row b{font-weight:600;font-size:15px;line-height:1.15}.row .q{font-weight:400;color:#8ba9c4}
-.row i{font-style:normal;text-align:end;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
-.head span{text-align:center;font-size:13px;color:var(--soft)}
-.c{aspect-ratio:1;border-radius:3px;display:grid;place-items:center;font:700 14px/1 system-ui,sans-serif;border:0;padding:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),26px);gap:4px;align-items:center;margin-bottom:4px}
+.row b{font-weight:400;font-size:14px;line-height:1.15;padding-inline-end:8px}.row .q{color:#7f9db8}
+.c{width:26px;height:26px;border-radius:5px;display:block;border:0;padding:0}
 button{cursor:pointer;color:#fff;font:inherit}
-.x{border:1px solid var(--line);color:var(--soft)}
-.v0{background:#1c4166}.v2{background:#63aee6}.v3{background:#cdeaff}
-.bl{color:#fff;border:1px solid #fff;background:repeating-linear-gradient(45deg,#0a2540 0 4px,#46688a 4px 7px)}
+.x{background:#12304d}.bl{background:#12304d;box-shadow:inset 0 0 0 2px #46688a}
+.v0{background:#24527d}.v2{background:#5a9fd6}.v3{background:#cdeaff}
 .on{background:var(--pink)}
 button.c:hover,button.c[aria-pressed=true],button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 #info{color:var(--soft);margin-top:12px;font-size:15px}
 .leg{display:flex;flex-wrap:wrap;gap:6px 16px;padding:0;margin:14px 0 0;list-style:none;font-size:14px;color:var(--soft)}
-.leg li{display:flex;align-items:center;gap:7px}.leg .c{width:16px;font-size:11px}
+.leg li{display:flex;align-items:center;gap:7px}.leg .c{width:14px;height:14px;border-radius:3px}
 .list{list-style:none;margin:0 0 28px;padding:0;font-size:15px}
 .list li{border-top:1px solid var(--rule);padding:7px 0;color:var(--soft)}
 .list b{display:block;color:#fff;font-weight:600}
@@ -168,8 +164,8 @@ details p{font-size:14px;color:var(--soft);margin-top:6px}
 .tabs button{background:none;border:1px solid var(--line);border-radius:3px;padding:5px 12px;font-size:14px}
 .tabs button[aria-pressed=true]{background:#1b4a75}
 #final p{white-space:pre-line;max-width:70ch}#final{margin-top:36px}
-@media(max-width:760px){.cols,.few .cols{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:480px){.row{grid-template-columns:78px repeat(var(--n),minmax(0,1fr)) 38px;gap:3px;margin-bottom:3px}.few .row{gap:4px}.row b{font-size:14px}.c{font-size:12px}}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr) repeat(var(--n),24px);gap:3px;margin-bottom:3px}.row b{font-size:13px}.row .c{width:24px;height:24px}}
 </style></head><body><main>
 <h1 id="q"></h1><p class="lead" id="verdict" hidden></p>
 <div class="cols"><section><div class="tabs" id="tabs"></div><p id="sum"></p><div id="map"></div><p id="info"></p><ul class="leg" id="leg"></ul></section><section id="side" aria-live="polite"></section></div>
@@ -180,7 +176,7 @@ const d=JSON.parse(document.getElementById('data').textContent),T=d.text,R=d.rep
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 const fill=(s,o)=>s.replace(/\\{(\\w)\\}/g,(_,k)=>o[k]);
 const good=c=>c.kind!=='bl',ideas=g=>[...g.rows.flatMap(r=>r.cells),...g.loose].filter(good);
-document.documentElement.style.setProperty('--n',d.columns);if(d.columns<=5)document.body.className='few';
+document.documentElement.style.setProperty('--n',d.frame);
 $('q').textContent=d.question;
 if(R){$('verdict').hidden=false;$('verdict').textContent=[R.verdict,R.action&&T.first+' '+R.action].filter(Boolean).join(' ')}
 const open=(c,b)=>{document.querySelectorAll('#map [aria-pressed=true]').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');
@@ -195,19 +191,18 @@ const draw=(v,first)=>{const g=d.grids[v],last=v===d.grids.length-1,n=ideas(g);
 $('sum').textContent=fill(T.sum,{g:v+1,n:n.length,v:n.filter(c=>c.kind==='v3').length});
 const m=$('map');m.replaceChildren();const seen=new Set();
 const row=(name,cells,o={})=>{const r=el('div','row');r.append(el('b',o.q?'q':'',name));
-for(let j=0;j<d.columns;j++){const c=cells[j];
-if(c){const b=el('button','c '+c.kind,c.kind==='bl'?'×':'');b.type='button';b.title=c.title;b.setAttribute('aria-label',`${c.title}. ${T[c.kind]}`);b.setAttribute('aria-pressed','false');
+for(let j=0;j<d.frame;j++){const c=cells[j];
+if(c){const b=el('button','c '+c.kind);b.type='button';b.title=c.title;b.setAttribute('aria-label',`${c.title}. ${T[c.kind]}`);b.setAttribute('aria-pressed','false');
 b.onclick=()=>{open(c,b);if(R&&innerWidth<=760)$('side').scrollIntoView({block:'nearest'})};seen.add(c.kind);r.append(b);if(first&&c.id===first)open(c,b)}
 else if(o.work&&o.work[j]!==undefined){const s=el('span','c on');s.title=o.work[j];seen.add('on');r.append(s)}
-else{r.append(el('span','c x',cells.length?'–':''));if(cells.length)seen.add('no')}}
-r.append(el('i','',o.work||!o.q?`${(o.work||cells).length}/${d.columns}`:''));m.append(r)};
-const h=el('div','row head');for(let j=0;j<=d.columns+1;j++)h.append(el('span','',j&&j<=d.columns?j:''));m.append(h);
+else r.append(el('span','c x'))}
+m.append(r)};
 g.rows.forEach(r=>row(r.name,r.cells));let k=g.rows.length;
-if(last&&N&&N.titles&&k<d.rows){row(N.angle,[],{work:N.titles});k++}
-if(!R||!k)for(;k<d.rows;k++)row(`${T.angle} ${k+1}`,[],{q:1});
-for(let i=0;i<g.loose.length;i+=d.columns)row(i?'':T.other,g.loose.slice(i,i+d.columns));
+if(last&&N&&N.titles&&k<d.frame){row(N.angle,[],{work:N.titles});k++}
+for(;k<d.frame;k++)row(`${T.angle} ${k+1}`,[],{q:1});
+for(let i=0;i<g.loose.length;i+=d.frame)row(i?'':T.other,g.loose.slice(i,i+d.frame));
 $('info').textContent=T.pick+(R&&R.notice&&T[R.notice]?' '+T[R.notice]:'');
-$('leg').replaceChildren(...['v3','v2','v0','bl','on','no'].filter(x=>seen.has(x)).map(x=>{const l=el('li');l.append(el('span','c '+(x==='no'?'x':x),x==='bl'?'×':x==='no'?'–':''),T[x]);return l}));
+$('leg').replaceChildren(...['v0','v2','v3','bl','on'].filter(x=>x[0]==='v'||seen.has(x)).map(x=>{const l=el('li');l.append(el('span','c '+x),T[x]);return l}));
 [...$('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===v))};
 if(d.grids.length>1)d.grids.forEach((_,i)=>{const b=el('button','',`${T.grid} ${i+1}`);b.type='button';b.onclick=()=>draw(i);$('tabs').append(b)});
 if(R){const v=Math.max(0,d.grids.findIndex(g=>ideas(g).some(c=>c.id===R.best)));draw(v,R.best);if(R.final)$('final').append(el('h2','',T.final),el('p','',R.final))}
