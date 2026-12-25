@@ -1,5 +1,5 @@
-"""Robustness tests for ledger.py: one test per defect found by the v2
-traceability check (T1/T2) and by the v2 self-pass, written to fail first.
+"""Robustness tests for ledger.py: one test per defect found while
+checking the plugin on itself, written to fail first.
 
 Run: python3 -m unittest discover -s tests -v
 """

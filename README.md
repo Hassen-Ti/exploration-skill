@@ -117,8 +117,6 @@ skills/exclusion-exploration/
   scripts/          ledger.py (state), grid.py (rounds, list, score), page.py (heatmap)
 tests/              unit tests
 evals/              claude plugin eval cases
-bench/              measurements: protocol, prompts, results
-runs/               the runs of the plugin on itself that led to version 2
 ```
 
 </details>
