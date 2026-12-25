@@ -1875,3 +1875,32 @@ Résultat : 7 candidats, 7 gardés, 0 rejeté, 1 fusion (dans K03.4). Non vide.
 ## Fin de la phase 1
 
 stop = budget : round = max_rounds = 10 (section 4, « if no stop was set: stop = budget »). total_rounds = 10 (+1 tentative échouée au tour 07, relancée). Angles jamais fermés : aucun tour vide en 10 tours. Gardés : 94 (93 K + U1). Rejetés : 1. Fusions : 1.
+
+## Phase 2 — vérification (15/15 utilisées)
+
+| lot | item | statut | sévérité | localisateur |
+|---|---|---|---|---|
+| V1 | K01.1 | confirmé | haute | SKILL.v1.md:134 |
+| V1 | K01.2 | confirmé | moyenne | SKILL.v1.md:157 |
+| V1 | K01.4 | confirmé | haute | SKILL.v1.md:39 |
+| V1 | K02.1 | confirmé | haute | SKILL.v1.md:62 |
+| V1 | K03.9 | cohérent, non discriminé | moyenne | SKILL.v1.md:207 |
+| V2 | K03.1 | confirmé | haute | SKILL.v1.md:286 |
+| V2 | K03.4 | cohérent, non discriminé | haute | SKILL.v1.md:42 |
+| V2 | K04.5 | confirmé | moyenne | SKILL.v1.md:71 |
+| V2 | K05.7 | confirmé | moyenne | SKILL.v1.md:140 |
+| V2 | U1 | confirmé | basse | plugin.v1.json:1 |
+| V3 | K01.5 | confirmé | moyenne | SKILL.v1.md:132 |
+| V3 | K05.3 | confirmé | moyenne | SKILL.v1.md:60 |
+| V3 | K06.2 | confirmé | haute | SKILL.v1.md:247 |
+| V3 | K07.7 | confirmé | moyenne | SKILL.v1.md:117 |
+| V3 | K08.1 | confirmé | moyenne | SKILL.v1.md:3 |
+
+Le reste (79 items) : TO SETTLE / « non vérifié (budget) » selon v1. Détails et citations : verification/V1.md, V2.md, V3.md.
+
+## Phase 4 — rapport et réconciliation
+
+- report.md rédigé par le rédacteur (165 lignes, environ 3 400 mots).
+- Réconciliation par script : les 94 ids gardés apparaissent chacun exactement une fois ; aucun id inconnu ; le seul rejeté (C06.8) reste hors KEPT.
+- Re-contrôle des localisateurs : les 14 citations SKILL.v1.md:N des items vérifiés ont été retrouvées à ±3 lignes. Aucun déclassement.
+- Constat sur le rapport v1 lui-même : environ 3 400 mots pour 94 items, conforme au gabarit v1 mais contraire à l'objectif d'un « rapport court ». C'est la reproduction directe de K06.2.
