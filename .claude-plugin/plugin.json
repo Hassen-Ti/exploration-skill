@@ -1,7 +1,7 @@
 {
   "name": "exclusion-exploration",
-  "version": "2.1.0",
-  "description": "Exhaustive, duplicate-free exploration of causes, flaws, risks, options or gaps. Fresh subagents work in rounds against an exclusion list, a judge rejects filler, a verifier checks evidence, and a ledger script guarantees every run ends in a short report of verified insights.",
+  "version": "3.0.0",
+  "description": "Exhaustive, duplicate-free exploration of causes, flaws, risks, options or gaps. Fresh subagents take turns, each with a new angle and up to 10 ideas nobody had, and fill a live grid. A checker scores each idea (value x reliability), and a script decides when to stop and guarantees a short report of verified insights.",
   "author": {
     "name": "Hassen-Ti",
     "url": "https://github.com/Hassen-Ti"

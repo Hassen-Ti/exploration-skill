@@ -55,6 +55,8 @@ ANNEX — all items
 <leave this line as it is: the ledger appends the table>
 ```
 
+**Grid run** (`status.json` has a `grid` object): order KEY FINDINGS by the `Quality` line of `items.md`. In COVERAGE, write the number of grids and draws, `files read X/Y` when `files_read` is not `0/0`, and what is left: copy `remaining` when it starts with "at least" (`at least 13 more`), otherwise `not measured`. Count draws as rounds ("14 rounds"). Never write that everything was found.
+
 In EXPLAIN, if more than about 20% of a measurable effect is unexplained, put "unexplained remainder" in TO SETTLE. For health and regulated topics, ACTION sends the person to a qualified professional for their own case, and the report gives no dosing advice beyond the official leaflet.
 
 ## Template, COMPLETE

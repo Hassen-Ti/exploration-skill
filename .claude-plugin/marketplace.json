@@ -9,8 +9,8 @@
     {
       "name": "exclusion-exploration",
       "source": "./",
-      "description": "Exhaustive, duplicate-free exploration with an exclusion list, a judge, a verifier and a ledger that guarantees a short report of verified insights.",
-      "version": "2.1.0"
+      "description": "Exhaustive, duplicate-free exploration that fills a live grid: one fresh agent per angle, up to 10 new ideas each, every idea scored, and a short report of verified insights.",
+      "version": "3.0.0"
     }
   ]
 }

@@ -11,7 +11,16 @@ Standard library only, Python 3.8+. State lives in ``<run_dir>/state.json``;
 every write is atomic (temp file + rename). A refused command exits with
 status 2 and changes nothing.
 
-Typical loop (see SKILL.md):
+Two kinds of run. A grid run (`init` without --angle, the default) draws one
+fresh agent at a time: it picks an angle nobody took and brings up to 10
+ideas, a checker scores them, and the grid fills up (see grid.py):
+  ledger.py init RUN_DIR --mode explore --question "..."
+  ledger.py next RUN_DIR          -> {"action": "draw", "round": "01", ...}
+  ledger.py fill RUN_DIR          -> shows the new ideas on the grid, unchecked
+  ledger.py record RUN_DIR        -> applies the checks, scores, next step
+  ledger.py grid RUN_DIR [--next | --finish]   -> after "grid-done"
+
+An angle run (`init` with --angle, frozen angles, several rounds each):
   ledger.py init RUN_DIR --mode explore --question "..." --angle "name | scope" ...
   ledger.py next RUN_DIR          -> {"action": "round", "round": "01", ...}
   (generator writes rounds/r01-candidates.md, judge writes rounds/r01-verdicts.json)
@@ -38,6 +47,9 @@ import sys
 import tempfile
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import grid  # noqa: E402  (sibling module: rules and page of a grid run)
 
 try:  # POSIX file lock; without it (Windows) commands are not serialised
     import fcntl
@@ -72,6 +84,7 @@ KEEP_CODES = {"KEEP", "SPLIT"}
 DUP_CODES = {"DUP", "ALREADY-REJECTED"}
 QUALITY_CODES = {"NOMECH", "NOTEST", "OFFTOPIC", "OPPOSITE", "BADLOC"}
 ALL_CODES = KEEP_CODES | DUP_CODES | QUALITY_CODES
+ROUND_ACTIONS = ("round", "angle-gap", "blind", "draw")  # actions that end in `record`
 
 VERIFIED = {"confirmed", "absent-confirmed", "assessed"}
 STATUSES = VERIFIED | {"consistent", "refuted", "assessed-no", "untestable", "needs-ok",
@@ -155,6 +168,8 @@ def save(run_dir: str, state: Dict[str, Any]) -> None:
                   json.dumps(state, ensure_ascii=False, indent=2) + "\n")
     _atomic_write(_path(run_dir, "exclusions.md"), render_exclusions(state))
     _atomic_write(_path(run_dir, "items.md"), render_items(state))
+    if state.get("grid"):
+        _atomic_write(_path(run_dir, "grid.html"), grid.render_html(state))
     if state["phase"] < 4:  # what exists if the session dies before the report
         _atomic_write(_path(run_dir, "report.provisional.md"), render_provisional(state))
 
@@ -410,7 +425,7 @@ def schedule(state: Dict[str, Any], offset: int = 0) -> Dict[str, Any]:
     if state["counters"].get("unread_in_a_row", 0) >= MAX_UNREAD_IN_A_ROW:
         _set_stop(inv, BLOCKED_STOP)
         return {"action": "phase-1-done", "stop": inv["stop"]}
-    if state["counters"]["total_rounds"] + offset >= inv["round_limit"]:
+    if not state.get("grid") and state["counters"]["total_rounds"] + offset >= inv["round_limit"]:
         _set_stop(inv, "budget")
         return {"action": "phase-1-done", "stop": inv["stop"]}
     minutes = state["budget"].get("max_minutes")
@@ -418,6 +433,9 @@ def schedule(state: Dict[str, Any], offset: int = 0) -> Dict[str, Any]:
             >= TIME_SHARE * minutes * 60:
         _set_stop(inv, "budget (time)")  # leave time to verify and report
         return {"action": "phase-1-done", "stop": inv["stop"]}
+
+    if state.get("grid"):
+        return _schedule_grid(state, inv)
 
     base = {"round": _round_id(state, offset), "investigation": inv["id"],
             "depth": inv["depth"]}
@@ -463,6 +481,22 @@ def schedule(state: Dict[str, Any], offset: int = 0) -> Dict[str, Any]:
     return {"action": "phase-1-done", "stop": inv["stop"]}
 
 
+def _schedule_grid(state: Dict[str, Any], inv: Dict[str, Any]) -> Dict[str, Any]:
+    """Next draw of a grid run. A finished grid waits for the user, unless
+    more grids were asked for in advance or nobody is there to answer."""
+    action = grid.schedule(state, _round_id(state))
+    if action["action"] != "grid-done":
+        return action
+    low = action["reason"] == "low yield"
+    if not low and len(state["grid"]["grids"]) < state["grid"]["planned"]:
+        grid.open_grid(state)
+        return grid.schedule(state, _round_id(state))
+    if state.get("presence") == "headless":
+        _set_stop(inv, grid.stop_reason(state))
+        return {"action": "phase-1-done", "stop": inv["stop"]}
+    return dict(action, **grid.summary(state))
+
+
 def _wave_entry(state: Dict[str, Any], inv: Dict[str, Any], rnd: str,
                 open_angles: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """The angle a wave planned for this round id, so that a failed wave
@@ -499,8 +533,15 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
         raise LedgerError(f"{run_dir} already holds a run: resume it with "
                           "`next`, or choose a new run directory")
     angles = [_parse_angle(spec) for spec in args.angle]
-    if not 3 <= len(angles) <= 10:
-        raise LedgerError("give 3 to 10 starting angles (--angle 'name | scope')")
+    if angles and not 3 <= len(angles) <= 10:
+        raise LedgerError("give 3 to 10 starting angles (--angle 'name | scope'), or "
+                          "none at all for a grid run")
+    for size in (args.rows, args.cells):
+        if size is not None and not grid.MIN_SIZE <= size <= grid.MAX_SIZE:
+            raise LedgerError(f"--rows and --cells go from {grid.MIN_SIZE} to {grid.MAX_SIZE}")
+    if angles and (args.rows or args.cells or args.grids or args.want_angle):
+        raise LedgerError("--rows, --cells, --grids and --want-angle belong to a grid run: "
+                          "leave --angle out")
     if len({n.lower() for n, _ in angles}) != len(angles):
         raise LedgerError("angle names must be distinct")
     for sub in ("object", "rounds", "verification", "evidence"):
@@ -576,7 +617,15 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
     needed = (2 * len(angles) * max(1, len(args.part)) + 1
               + (1 if budget["blind_draw"] else 0))
     warning = None
-    if needed > root["round_limit"]:
+    if not angles:
+        rows, grids = grid.PROFILE_GRID[args.profile]
+        state["grid"] = {
+            "rows": args.rows or rows, "cells": args.cells or grid.CELLS,
+            "planned": args.grids or grids, "grids": [], "draws": [], "asked_at": 0,
+            "wanted": [w.strip() for w in args.want_angle if w.strip()],
+            "files_read": [], "now": None}
+        grid.open_grid(state)
+    elif needed > root["round_limit"]:
         warning = (f"this budget ({root['round_limit']} divergence rounds) cannot reach "
                    f"saturation with {len(angles)} angles x {max(1, len(args.part))} "
                    f"part(s), which needs about {needed}: expect the stop 'budget', or "
@@ -586,10 +635,13 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
     _atomic_write(_path(run_dir, "framing.md"), framing)
     _atomic_write(_path(run_dir, "log.md"),
                   f"# Log — {args.question}\n\n{framing}\n## Rounds\n\n")
+    first = _next(state) if state.get("grid") else _next(_copy(state))
     save(run_dir, state)
     result = {"run_dir": run_dir, "budget": budget,
               "angles": [f"{a['id']} {a['name']}" for a in root["angles"]],
-              "snapshot_files": len(snapshot), "next": _next(_copy(state))}
+              "snapshot_files": len(snapshot), "next": first}
+    if state.get("grid"):
+        result["page"] = _path(run_dir, "grid.html")
     if warning:
         result["warning"] = warning
     return result
@@ -709,6 +761,12 @@ def _render_framing(state: Dict[str, Any], args: argparse.Namespace) -> str:
     lines += ["", "### Angles", ""]
     for angle in inv["angles"]:
         lines.append(f"- {angle['id']} {angle['name']}: {angle['scope']}")
+    if state.get("grid"):
+        size = state["grid"]
+        lines.append(f"Grid run: {size['rows']} angles of {size['cells']} ideas at most, "
+                     f"{size['planned']} grid(s) planned. No angle is fixed here: each agent "
+                     "picks one that `exclusions.md` does not list yet.")
+        lines += [f"- Angle asked for by the user: {w}" for w in size["wanted"]]
     return "\n".join(lines) + "\n"
 
 
@@ -722,6 +780,13 @@ def cmd_next(args: argparse.Namespace) -> Dict[str, Any]:
 def _next(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
     action = _next_action(state, wave)
     action["do"] = _procedure(state, action)
+    if state.get("grid"):
+        role = {"draw": "Agent", "verify": "Verifiers", "report": "Writer"}.get(action["action"])
+        now = state["grid"].get("now") or {}
+        if not (now.get("titles") and now.get("round") == action.get("round")):  # being checked
+            state["grid"]["now"] = role and {
+                "role": role, "round": action.get("round"),
+                "angle": (action.get("angle") or "").partition("|")[0].strip()}
     return action
 
 
@@ -731,7 +796,7 @@ def _next_action(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
         if action["action"] == "round" and wave > 1:
             return _wave(state, action, wave)
         if action["action"] != "phase-1-done":
-            return action
+            return action  # a `grid-done` waits for the user in phase 1
         pending = [n for n, inv in enumerate(state["investigations"])
                    if inv["stop"] is None]
         if pending:
@@ -745,7 +810,8 @@ def _next_action(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
         queue = verify_queue(state)
         if queue:
             return _verify_action(state, queue)
-        if state["mode"] == "explain" and not state.get("interrupted"):
+        if (state["mode"] == "explain" and not state.get("interrupted")
+                and not state.get("grid")):
             candidates = _deepen_candidates(state)
             if candidates and _rounds_left(state) >= _sub_rounds(state) * len(candidates):
                 return {"action": "deepen", "items": candidates}
@@ -801,6 +867,20 @@ def _procedure(state: Dict[str, Any], action: Dict[str, Any]) -> List[str]:
     mode = state["mode"]
     kind = action["action"]
     led = f"ledger.py record {run_dir}"
+    if kind == "draw":
+        want = f" ANGLE={action['angle']!r}" if action.get("angle") else ""
+        return [f"agent: prompts/draw.md RUN_DIR={run_dir} ROUND={action['round']} "
+                f"MODE={mode} MAX_ITEMS={action['max_items']}{want}",
+                f"ledger.py fill {run_dir}  (refused: re-run the agent once with the message; "
+                "no idea found: skip the checker)",
+                f"checker: prompts/checker.md RUN_DIR={run_dir} ROUND={action['round']} "
+                f"MODE={mode} REGULATED={'yes' if state['regulated'] else 'no'}", led]
+    if kind == "grid-done":
+        return [f"ledger.py grid {run_dir}, and show the user the grid, `reason`, the yield and "
+                "`remaining`",
+                "ask: another grid, or stop and get the report?",
+                f"another grid: ledger.py grid {run_dir} --next",
+                f"stop: ledger.py grid {run_dir} --finish"]
     if kind in ("round", "blind"):
         params = (f"RUN_DIR={run_dir} ROUND={action['round']} MODE={mode}"
                   + (f" ANGLE={action['angle']}" if kind == "round" else " BLIND=yes")
@@ -925,6 +1005,7 @@ def _deepening_possible(state: Dict[str, Any]) -> bool:
     verification budget is held back for them."""
     return (state["mode"] == "explain" and state["budget"]["max_depth"] > 0
             and not state.get("interrupted") and not state.get("reserve_released")
+            and not state.get("grid")
             and _rounds_left(state) >= _sub_rounds(state))
 
 
@@ -944,11 +1025,15 @@ def _deepen_candidates(state: Dict[str, Any]) -> List[str]:
 def cmd_record(args: argparse.Namespace) -> Dict[str, Any]:
     state = load(args.run_dir)
     due = schedule(_copy(state))
-    if state["phase"] != 1 or due["action"] not in ("round", "angle-gap", "blind"):
+    if state["phase"] != 1 or due["action"] not in ROUND_ACTIONS:
         raise LedgerError(f"no round is due (next: {_next(_copy(state))['action']})")
     rnd = due["round"]
     cand_path = _path(args.run_dir, "rounds", f"r{rnd}-candidates.md")
     verd_path = _path(args.run_dir, "rounds", f"r{rnd}-verdicts.json")
+    drawn = _read_draw(args.run_dir, state, rnd) if due["action"] == "draw" else None
+    if drawn and not drawn["titles"]:  # an empty draw has nothing to check
+        batch = {"round": rnd, "kind": "draw", "checks": []}
+        return _record(args.run_dir, state, due, drawn["text"], batch)
     for path in (cand_path, verd_path):
         if not os.path.exists(path):
             raise LedgerError(f"missing {os.path.relpath(path, args.run_dir)}")
@@ -971,12 +1056,216 @@ def cmd_record(args: argparse.Namespace) -> Dict[str, Any]:
     if seen and int(seen.group(1)) < int(seen.group(2)):
         raise LedgerError(f"the judge read {seen.group(0)} lines of exclusions.md: a "
                           "partial read lets duplicates through. Judge it again")
-    summary = apply_batch(state, due, cand_text, batch)
+    return _record(args.run_dir, state, due, cand_text, batch)
+
+
+def _record(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
+            batch: Dict[str, Any]) -> Dict[str, Any]:
+    if due["action"] == "draw":
+        summary = _apply_draw(run_dir, state, due, cand_text, batch)
+    else:
+        summary = apply_batch(state, due, cand_text, batch)
     state["last_record_at"] = time.time()
     state["counters"]["rate_limited_in_a_row"] = 0
-    save(args.run_dir, state)
-    _append_log(args.run_dir, _render_round_log(state, summary, cand_text, batch))
+    save(run_dir, state)
+    _append_log(run_dir, _render_round_log(state, summary, cand_text, batch))
     return summary
+
+
+def _read_draw(run_dir: str, state: Dict[str, Any], rnd: str) -> Dict[str, Any]:
+    """The due draw's candidates, parsed; refused when they are malformed."""
+    path = _path(run_dir, "rounds", f"r{rnd}-candidates.md")
+    if not os.path.exists(path):
+        raise LedgerError(f"missing rounds/r{rnd}-candidates.md")
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    draw = grid.parse_draw(text, grid.readable_files(state))
+    problem = grid.draw_problem(state, rnd, draw)
+    if problem:
+        raise LedgerError(problem)
+    return dict(draw, text=text)
+
+
+def cmd_fill(args: argparse.Namespace) -> Dict[str, Any]:
+    """Put the due draw on the grid before it is checked, and refuse a
+    malformed one before a checker is paid for it."""
+    state = load(args.run_dir)
+    due = schedule(_copy(state))
+    if state["phase"] != 1 or due["action"] != "draw":
+        raise LedgerError(f"no draw is due (next: {due['action']})")
+    draw = _read_draw(args.run_dir, state, due["round"])
+    state["grid"]["now"] = {"role": "Checker", "round": due["round"], "angle": draw["angle"],
+                            "titles": [title for _, title in draw["titles"]]}
+    save(args.run_dir, state)
+    return {"round": due["round"], "angle": draw["angle"], "ideas": len(draw["titles"]),
+            "files_read": draw["files"], "check_needed": bool(draw["titles"])}
+
+
+def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
+                batch: Dict[str, Any]) -> Dict[str, Any]:
+    """Validate a checked draw, then apply it. All or nothing."""
+    rnd = due["round"]
+    draw = grid.parse_draw(cand_text, grid.readable_files(state))
+    ids = [c for c, _ in draw["titles"]]
+    checks = batch.get("checks") or []
+    if str(batch.get("round")) != rnd or batch.get("kind") != "draw":
+        raise LedgerError(f"expected round {rnd} and kind draw, got "
+                          f"{batch.get('round')} and {batch.get('kind')}")
+    if sorted(str(c.get("candidate")) for c in checks) != sorted(ids):
+        raise LedgerError("every idea needs exactly one check: ideas are " + ", ".join(ids))
+    known = {i["id"] for i in _kept(state)}
+    batch_keeps = set()
+    for check in checks:
+        problem = grid.shape_problem(check, LABEL_MAX_WORDS)
+        if problem:
+            raise LedgerError(f"{check['candidate']}: {problem}")
+        if grid.decide(check) == "KEEP":
+            batch_keeps.add(check["candidate"])
+            if (state["regulated"] and check["status"] in VERIFIED
+                    and _outside_source(str(check.get("evidence")))
+                    and not check.get("official")):
+                raise LedgerError(f"{check['candidate']}: regulated topic, {check['status']} from "
+                                  "an outside source needs \"official\": true")
+    for check in checks:
+        if grid.decide(check) == "DUP" and check.get("of") not in known | batch_keeps:
+            raise LedgerError(f"{check['candidate']}: not new, so `of` must name the kept idea it "
+                              f"repeats, got {check.get('of')}")
+    same_as = batch.get("angle_same_as")
+    inv = _inv(state)
+    if same_as:
+        _angle(inv, same_as)
+
+    angle_id = None
+    if ids:
+        angle_id = _add_angle(inv, draw["angle"], draw["scope"], "agent")
+        if angle_id is None:
+            raise LedgerError(f"angle {draw['angle']!r} is already taken")
+    local: Dict[str, str] = {}
+    kept, dups = [], 0
+    for check in checks:
+        check["verdict"] = grid.decide(check)  # the log shows the decision
+        if check["verdict"] != "KEEP":
+            continue
+        item = _make_item(state, inv, rnd, len(kept) + 1, dict(
+            check, angle=angle_id, priority=check["value"]), angle_id)
+        item.update(kind=check.get("type", ""), change=check["change"],
+                    swap_test=check["swap_test"])
+        if check["status"] != "unverified":
+            item["verification"] = {"status": check["status"], "batch": f"r{rnd}",
+                                    "evidence": check.get("evidence", ""),
+                                    "official": check.get("official"),
+                                    "note": check.get("reason", "")}
+            if item["verification"]["status"] in NEEDS_EVIDENCE and \
+                    evidence_holds(item, run_dir) is False:
+                item["verification"].update(
+                    status="untestable" if check["status"] == "refuted" else "consistent",
+                    note=f"was {check['status']}; evidence not found on re-check")
+                item["needs_reverify"] = True
+        local[check["candidate"]] = item["id"]
+        kept.append(item)
+    for check in checks:
+        if check["verdict"] == "DUP":
+            dups += 1
+            target = _item(state, local.get(check["of"], check["of"]))
+            target["details"].append(f"r{rnd}: {check.get('detail') or check['reason']}")
+        elif check["verdict"] != "KEEP":
+            state["items"].append(_rejected_item(inv, rnd, angle_id, check, dict(draw["titles"])))
+    for source, detail in (_split_blocked(b) for b in BLOCKED_RE.findall(cand_text)
+                           if not NONE_RE.match(b)):
+        _note_source(state, source, detail, "generator", f"r{rnd}")
+    for spec in batch.get("blocked_sources") or []:
+        source, detail = _split_blocked(str(spec))
+        _note_source(state, source, detail, "checker", f"r{rnd}")
+    state["injections"].extend({"round": rnd, "note": n} for n in batch.get("injections") or [])
+
+    state["grid"]["files_read"] = sorted(set(state["grid"]["files_read"]) | set(draw["files"]))
+    unread = not kept and bool(grid.readable_files(state)) and not draw["files"]
+    outcome = "productive" if kept else "unread" if unread else "dry"
+    solid = sum(1 for item in kept if grid.valid(item))
+    if angle_id:
+        angle = _angle(inv, angle_id)
+        filled = solid >= grid.MIN_SOLID and not same_as
+        angle.update(grid=len(state["grid"]["grids"]), rounds=1, kept=len(kept),
+                     last_yield=len(kept), status="filled" if filled else "weak")
+    if state["grid"]["wanted"] and due.get("angle") == state["grid"]["wanted"][0]:
+        state["grid"]["wanted"].pop(0)
+    if not unread:  # an agent that read nothing measures nothing
+        state["grid"]["draws"].append(rnd)
+    counters = state["counters"]
+    counters["unread_in_a_row"] = counters.get("unread_in_a_row", 0) + 1 if unread else 0
+    counters["failed_in_a_row"] = 0
+    counters["total_rounds"] += 1
+    state["grid"]["now"] = None
+    record = {"round": rnd, "investigation": inv["id"], "kind": "draw",
+              "angle": draw["angle"] or "(none)", "part": None, "candidates": len(ids),
+              "kept": len(kept), "dup": dups, "merged": 0,
+              "rejected": len(ids) - len(kept) - dups, "outcome": outcome,
+              "read": "none" if unread else "full", "overflow": False}
+    state["rounds"].append(record)
+    return dict(record, row=_angle(inv, angle_id)["status"] if angle_id else "empty",
+                quality=round(sum(grid.quality(i) for i in kept), 2),
+                kept_ids=[i["id"] for i in kept], progress=grid.summary(state),
+                next=_next(state))
+
+
+def _rejected_item(inv, rnd, angle_id, check, titles) -> Dict[str, Any]:
+    return {"id": f"R{rnd}.{check['candidate'].split('.')[-1]}", "inv": inv["id"],
+            "label": check.get("label") or titles.get(check["candidate"], ""),
+            "location": check.get("location", ""), "angle": angle_id, "state": "rejected",
+            "code": check["verdict"], "origin": check["candidate"], "round": rnd,
+            "reason": check["reason"], "priority": None, "cost": None, "actionable": None,
+            "text": "", "details": [], "verification": None, "needs_reverify": False}
+
+
+def cmd_grid(args: argparse.Namespace) -> Any:
+    """Show the grid; `--next` opens another one, `--finish` ends the search."""
+    state = load(args.run_dir)
+    if not state.get("grid"):
+        raise LedgerError("this run has no grid (it was started with --angle)")
+    if not (args.next or args.finish):
+        return grid.render_text(state)
+    root = state["investigations"][0]
+    if args.next:
+        return _next_grid(args.run_dir, state, args.want_angle)
+    if root["stop"]:
+        raise LedgerError(f"the search already ended: {root['stop']}")
+    _set_stop(root, grid.stop_reason(state))
+    result = {"stop": root["stop"], "next": _next(state)}
+    save(args.run_dir, state)
+    _append_log(args.run_dir, f"- GRID FINISHED: {root['stop']}")
+    return result
+
+
+def _next_grid(run_dir: str, state: Dict[str, Any], wanted: List[str]) -> Dict[str, Any]:
+    """Another grid, on the same exclusion list. Also resumes a finished run."""
+    root = state["investigations"][0]
+    due = {"action": "resume"} if root["stop"] else schedule(_copy(state))
+    if due["action"] == "draw":
+        raise LedgerError("the current grid is not finished")
+    if root["stop"]:
+        resume = {"n": len(state["resumes"]) + 1, "reason": "next grid",
+                  "from_round": state["counters"]["total_rounds"], "rounds": state["grid"]["rows"],
+                  "verifications": PROFILES["quick"]["max_verifications"]}
+        state["resumes"].append(resume)
+        state["budget"]["max_verifications"] += resume["verifications"]
+        report = _path(run_dir, "report.md")
+        if os.path.exists(report):
+            shutil.copy2(report, _path(run_dir, f"report-{resume['n']}.md"))
+        root["stop"] = None
+        state.update(phase=1, cursor=0, interrupted=False)
+        state["counters"].update(failed_in_a_row=0, unread_in_a_row=0, rate_limited_in_a_row=0)
+    state["grid"]["wanted"] += [w.strip() for w in wanted if w.strip()]
+    state["grid"]["asked_at"] = len(state["grid"]["draws"])
+    if grid.rows_filled(state) or due.get("reason") != "low yield":
+        number = grid.open_grid(state)
+    else:  # nothing was filled in this grid yet: go on in it
+        number = len(state["grid"]["grids"])
+        state["grid"]["grids"][-1]["limit"] = grid.draw_limit(state)
+    state["grid"]["planned"] = max(state["grid"]["planned"], number)
+    result = {"grid": number, "next": _next(state)}
+    save(run_dir, state)
+    _append_log(run_dir, f"## Grid {number}")
+    return result
 
 
 def apply_batch(state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
@@ -1306,7 +1595,7 @@ def cmd_fail(args: argparse.Namespace) -> Dict[str, Any]:
              "phase": state["phase"], "at": datetime.now().isoformat(timespec="seconds")}
     if args.role == "judge":
         due = schedule(_copy(state))
-        if state["phase"] != 1 or due["action"] not in ("round", "angle-gap", "blind"):
+        if state["phase"] != 1 or due["action"] not in ROUND_ACTIONS:
             raise LedgerError("no round is due")
         # The candidates are valid: keep them, charge no generator call, and
         # let the round be judged again. Two failures in a row still stop.
@@ -1319,7 +1608,7 @@ def cmd_fail(args: argparse.Namespace) -> Dict[str, Any]:
         # Still refused after the backoff: no output was produced, so no
         # budget is charged. Persistent limits stop the run as resumable.
         due = schedule(_copy(state))
-        if state["phase"] != 1 or due["action"] not in ("round", "angle-gap", "blind"):
+        if state["phase"] != 1 or due["action"] not in ROUND_ACTIONS:
             raise LedgerError("no round is due")
         entry.update(round=due["round"], angle=due.get("angle", due["action"]))
         limited = state["counters"].get("rate_limited_in_a_row", 0) + 1
@@ -1328,7 +1617,7 @@ def cmd_fail(args: argparse.Namespace) -> Dict[str, Any]:
             _set_stop(_inv(state), "failed (rate limit)")
     elif args.role == "generator":
         due = schedule(_copy(state))
-        if state["phase"] != 1 or due["action"] not in ("round", "angle-gap", "blind"):
+        if state["phase"] != 1 or due["action"] not in ROUND_ACTIONS:
             raise LedgerError("no round is due")
         entry.update(round=due["round"], angle=due.get("angle", due["action"]))
         _wave_done(state, due["round"])
@@ -1419,6 +1708,8 @@ def _outside_source(evidence: str) -> bool:
 
 def cmd_deepen(args: argparse.Namespace) -> Dict[str, Any]:
     state = load(args.run_dir)
+    if state.get("grid"):
+        raise LedgerError("a grid run does not deepen: draw another grid instead")
     if state["mode"] != "explain":
         raise LedgerError("deepen applies to EXPLAIN runs only")
     if state.get("interrupted"):
@@ -1473,6 +1764,8 @@ def cmd_stop(args: argparse.Namespace) -> Dict[str, Any]:
 def cmd_extend(args: argparse.Namespace) -> Dict[str, Any]:
     """Resume: grant more budget and reopen or add angles. Nothing is lost."""
     state = load(args.run_dir)
+    if state.get("grid"):
+        return _next_grid(args.run_dir, state, args.angle)
     root = state["investigations"][0]
     profile = PROFILES[args.profile]
     add_rounds = args.rounds or profile["max_total_rounds"]
@@ -1646,6 +1939,11 @@ def cmd_add_angle(args: argparse.Namespace) -> Dict[str, Any]:
     state = load(args.run_dir)
     root = state["investigations"][0]
     name, scope = _parse_angle(args.angle)
+    if state.get("grid"):
+        state["grid"]["wanted"].append(args.angle.strip())
+        result = {"added": name, "next": _next(state)}
+        save(args.run_dir, state)
+        return result
     if _rounds_left(state) < 1:
         raise LedgerError("no round budget left: use `extend` to resume")
     new_id = _add_angle(root, name, scope, "orchestrator")
@@ -1691,9 +1989,20 @@ def render_exclusions(state: Dict[str, Any]) -> str:
         lines += ["## Rejected", ""]
         for item in rejected:
             note = " (may come back only with that reason fixed)" \
-                if item["code"] in QUALITY_CODES else ""
+                if item["code"] in QUALITY_CODES | grid.REJECT_CODES else ""
+            if state.get("grid") and item.get("reason"):
+                note = f": {item['reason']}{note}"
             lines.append(f"- {item['id']} [{item['code']}] {item['label']}{note}")
         lines.append("")
+    if state.get("grid"):
+        lines += ["## Angles already taken: pick another one", ""]
+        lines += [f"- {a['id']} {a['name']}" + (f": {a['scope']}" if a["scope"] else "")
+                  for a in inv["angles"]] or ["- (none yet)"]
+        unread = grid.unread_files(state)
+        if unread:
+            lines += ["", "## Files no agent has read yet: prefer an angle that needs them", ""]
+            lines += [f"- {name}" for name in unread]
+        return "\n".join(lines) + "\n"
     lines += ["## Angles of the current investigation (stay inside your angle's scope)", ""]
     for angle in inv["angles"]:
         scope = f": {angle['scope']}" if angle.get("scope") else ""
@@ -1729,6 +2038,9 @@ def render_items(state: Dict[str, Any]) -> str:
             f"- Location: {item['location'] or '—'}",
             f"- Text: {item['text'] or '—'}",
         ]
+        if item.get("change"):
+            lines.append(f"- What it changes: {item['change']}")
+            lines.append(f"- Quality: {grid.quality(item):g} (value x reliability, 3 at most)")
         if item["details"]:
             lines.append("- Details: " + " ; ".join(item["details"]))
         if item.get("notes"):
@@ -1829,6 +2141,7 @@ def summary(state: Dict[str, Any]) -> Dict[str, Any]:
         "failures": state["failures"],
         "resumes": state["resumes"],
         "injections": state["injections"],
+        **({"grid": grid.summary(state)} if state.get("grid") else {}),
     }
 
 
@@ -1908,45 +2221,43 @@ def recheck_evidence(state: Dict[str, Any], run_dir: str,
     the ids that failed. A URL or a query cannot be re-checked here: those
     ids go to `skipped`. Evidence with no checkable form fails."""
     failed = []
-    items = _kept(state) + _ruled_out_confirmed(state)
-    for item in items:
-        ver = item.get("verification") or {}
-        status = ver.get("status")
+    for item in _kept(state) + _ruled_out_confirmed(state):
+        status = _status(item)
         if status not in NEEDS_EVIDENCE or status in JUDGED_STATUSES:
             continue  # judged against a criterion: nothing to quote
-        evidence = str(ver.get("evidence") or "")
-        if status == "absent-confirmed" and ABSENT_RE.search(evidence):
-            if not all(_absent(run_dir, quote, path)
-                       for quote, path in ABSENT_RE.findall(evidence)):
-                failed.append(item["id"])
-            continue
-        matches = EVIDENCE_RE.findall(evidence)
-        files = [m for m in matches if not m[0].startswith(("http:", "https:"))]
-        if not files:
-            outside = URL_EVIDENCE_RE.findall(evidence) + QUERY_EVIDENCE_RE.findall(evidence)
-            if any(words(q) >= MIN_QUOTE_WORDS for q in outside):
-                if skipped is not None:
-                    skipped.append(item["id"])
-            else:
-                failed.append(item["id"])  # nothing anyone could check
-            continue
-        ok = False
-        for path, line_no, quote in files:
-            if words(quote) < MIN_QUOTE_WORDS:
-                continue
-            full = path if os.path.isabs(path) else _path(run_dir, path)
-            if not os.path.isfile(full):
-                continue
-            with open(full, encoding="utf-8", errors="replace") as handle:
-                lines = handle.read().splitlines()
-            start = max(0, int(line_no) - 1 - QUOTE_WINDOW)
-            window = " ".join(lines[start:int(line_no) + QUOTE_WINDOW])
-            if _norm(quote) in _norm(window):
-                ok = True
-                break
-        if not ok:
+        holds = evidence_holds(item, run_dir)
+        if holds is False:
             failed.append(item["id"])
+        elif holds is None and skipped is not None:
+            skipped.append(item["id"])
     return failed
+
+
+def evidence_holds(item: Dict[str, Any], run_dir: str) -> Optional[bool]:
+    """True when the item's evidence is found again, False when it is not or
+    has no checkable form, None for a URL or a query (nothing to re-open)."""
+    ver = item.get("verification") or {}
+    evidence = str(ver.get("evidence") or "")
+    if ver.get("status") == "absent-confirmed" and ABSENT_RE.search(evidence):
+        return all(_absent(run_dir, quote, path) for quote, path in ABSENT_RE.findall(evidence))
+    files = [m for m in EVIDENCE_RE.findall(evidence)
+             if not m[0].startswith(("http:", "https:"))]
+    if not files:
+        outside = URL_EVIDENCE_RE.findall(evidence) + QUERY_EVIDENCE_RE.findall(evidence)
+        return None if any(words(q) >= MIN_QUOTE_WORDS for q in outside) else False
+    for path, line_no, quote in files:
+        if words(quote) < MIN_QUOTE_WORDS:
+            continue
+        full = path if os.path.isabs(path) else _path(run_dir, path)
+        if not os.path.isfile(full):
+            continue
+        with open(full, encoding="utf-8", errors="replace") as handle:
+            lines = handle.read().splitlines()
+        start = max(0, int(line_no) - 1 - QUOTE_WINDOW)
+        window = " ".join(lines[start:int(line_no) + QUOTE_WINDOW])
+        if _norm(quote) in _norm(window):
+            return True
+    return False
 
 
 def _absent(run_dir: str, quote: str, path: str) -> bool:
@@ -2084,10 +2395,20 @@ def _check_coverage(state: Dict[str, Any], coverage: str) -> List[str]:
         problems.append(f"COVERAGE does not state the verified count "
                         f"(\"verified {verified} of {kept}\")")
     estimate = root.get("coverage_estimate") or ""
+    if state.get("grid"):
+        left = grid.remaining(state)
+        if left.startswith("at least"):
+            estimate = left
+            if left not in coverage:
+                problems.append(f"COVERAGE does not state what is left to find (\"{left}\")")
+        files = grid.summary(state)["files_read"]
+        if not files.endswith("/0") and f"files read {files}" not in coverage:
+            problems.append(f"COVERAGE does not state the files read (\"files read {files}\")")
     fraction = re.search(r"\d+/\d+", estimate)
     if fraction and fraction.group(0) not in coverage:
         problems.append(f"COVERAGE does not state the coverage estimate ({estimate})")
-    if not fraction and not re.search(r"not measured|non mesur", coverage, re.I):
+    if not fraction and not estimate.startswith("at least") \
+            and not re.search(r"not measured|non mesur", coverage, re.I):
         problems.append("COVERAGE does not state the coverage estimate (\"not measured\")")
     if state["failures"] and not re.search(r"fail|échec|echec", coverage, re.I):
         problems.append("COVERAGE does not list the failures")
@@ -2149,6 +2470,8 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
     _atomic_write(report_path, report)
     if not problems or forced:
         state["phase"] = 4
+        if state.get("grid"):
+            state["grid"]["now"] = None
     else:
         state["counters"]["finalize_failures"] = attempts + 1
     save(args.run_dir, state)
@@ -2181,8 +2504,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", required=True, choices=["explain", "explore", "complete"])
     p.add_argument("--mode-signal", default="", help="what decided the mode")
     p.add_argument("--question", required=True)
-    p.add_argument("--angle", action="append", default=[], required=True,
-                   help="'name | one-line scope' (repeat 3 to 10 times)")
+    p.add_argument("--angle", action="append", default=[],
+                   help="'name | one-line scope' (repeat 3 to 10 times): freezes the angles. "
+                   "Leave it out for a grid run")
+    p.add_argument("--rows", type=int, help="grid run: angles per grid (3 to 10)")
+    p.add_argument("--cells", type=int, help="grid run: ideas per angle at most (3 to 10)")
+    p.add_argument("--grids", type=int, help="grid run: grids to fill without asking")
+    p.add_argument("--want-angle", action="append", default=[],
+                   help="grid run: 'name | scope' of an angle the user asks for, drawn first")
     p.add_argument("--profile", choices=sorted(PROFILES), default="standard")
     p.add_argument("--max-total-rounds", type=int)
     p.add_argument("--max-verifications", type=int)
@@ -2218,6 +2547,18 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("record", help="validate and apply the due round")
     p.add_argument("run_dir")
     p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("fill", help="grid run: show the due draw before it is checked")
+    p.add_argument("run_dir")
+    p.set_defaults(func=cmd_fill)
+
+    p = sub.add_parser("grid", help="show the grid, open the next one or finish")
+    p.add_argument("run_dir")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--next", action="store_true", help="the user wants another grid")
+    group.add_argument("--finish", action="store_true", help="the user stops here")
+    p.add_argument("--want-angle", action="append", default=[], help="'name | scope', drawn first")
+    p.set_defaults(func=cmd_grid)
 
     p = sub.add_parser("fail", help="record a failed role call")
     p.add_argument("run_dir")

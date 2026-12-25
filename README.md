@@ -1,15 +1,29 @@
 # exclusion-exploration
 
-A Claude Code plugin that finds **all** the causes, flaws, risks, options or gaps of a subject, **without duplicates**, and ends **every time** in a **short report of verified insights**.
+A Claude Code plugin that explores a subject **without ever repeating itself** and keeps only the ideas that are worth something: flaws in your software, causes of a problem, gaps in a plan, hypotheses, algorithms, formulas.
 
-Measured once against a single plain session on the same subject (`bench/results/v2-self-pass/`):
+It is **sampling without replacement, with a quality score on every element**:
 
-- the plugin found 83 items and the session 75, with 44 in common;
-- the plugin cost about 15.6× the tokens;
-- what the extra cost buys: saved, re-checked evidence, a resumable ledger, and a report that states its own gaps;
-- a quick-profile run that stops on budget is **not** exhaustive, and its report says so.
+1. A fresh agent takes an angle nobody took and brings up to 10 ideas nobody had.
+2. A checker scores each idea, and a script rejects the weak ones.
+3. Everything drawn, kept or rejected, joins the exclusion list that the next agent receives.
+4. The ideas fill a live grid, one row per angle. After each grid you decide: another one, or the report.
 
-Fresh subagents propose items in rounds, each one forbidden from repeating anything already found or rejected (the exclusion list). A judge rejects filler, a verifier checks each claim against evidence, and a small Python ledger keeps the state, schedules the rounds and decides when to stop. A crash, a rate limit or a context compaction therefore never loses the run. Every stop path, whether saturation, budget, failure or interruption, ends with a reconciled report.
+## What counts as an idea
+
+| criterion | question |
+|---|---|
+| precise | One problem or proposal, in a clear situation? |
+| new | Absent from the list, even in other words? |
+| specific | Swap the subject for another: does it become false? If not, it is a commonplace. |
+| grounded | A source you can open, or reasoning you can check? |
+| useful | What would you do differently? |
+
+A single "no" rejects the idea. The others get **quality = value (1 to 3) × reliability** (verified 1, probable 0.5, not verified 0.25, refuted 0). Ten ideas per angle is a ceiling, not a quota: empty cells are better than padding.
+
+## When it stops
+
+The plugin recommends stopping when the last 5 agents average under 10% of the best possible score. It also estimates what is left to find ("at least N more"). It never claims to have found everything, because nobody can prove that.
 
 ## Install
 
@@ -39,15 +53,19 @@ There are three modes:
 - **EXPLORE**: audit a system, code or field.
 - **COMPLETE**: fill the gaps of your plan without rewriting it.
 
-There are three budget profiles:
-
-| Profile | Rounds | Typical time |
+| Profile | Grid | Agent calls (about) |
 |---|---|---|
-| `quick` | 12 | 30–60 min |
-| `standard` | 30 | 1.5–3 h |
-| `deep` | 60 | 3–6 h |
+| `quick` | 4 angles | 8–12 |
+| `standard` | 10 angles | 20–30 |
+| `deep` | up to 3 grids of 10 angles without asking | 60–90 |
+
+In past runs a call cost about 110,000 tokens, so expect roughly 2 to 3 million tokens for a full grid. A full grid run has not been measured yet.
+
+The earlier method, with angles frozen at the start and mined over several rounds, is still there: ask for an "angle run".
 
 ## How it stays reliable
+
+In both kinds of run, the state lives on disk, role outputs are validated, quoted evidence is re-opened by the script, and every stop path ends with a report that says how complete it is. The table describes angle runs in detail; `SKILL.md`, section 4a, describes grid runs.
 
 | Guarantee | Mechanism |
 |---|---|
@@ -64,13 +82,19 @@ There are three budget profiles:
 .claude-plugin/          plugin.json, marketplace.json, icon.png
 skills/exclusion-exploration/
   SKILL.md               the procedure
-  prompts/               generator, angle-gap, judge, verifier, writer
+  prompts/               draw, checker (grid); generator, angle-gap, judge (angle run); verifier, writer
   scripts/ledger.py      the state machine
-tests/                   python3 -m unittest discover -s tests (test_ledger.py, test_robustness.py)
+  scripts/grid.py        grid runs: score, stop rule, live page
+tests/                   python3 -m unittest discover -s tests
 bench/                   with vs without the skill: protocol, prompts, results
 evals/                   claude plugin eval cases (gates and an end-to-end quick run)
 runs/                    the self-improvement runs (v1 on itself, v2 on itself)
 ```
+
+## Measured so far
+
+- **Checker (version 3)**: ten real defects and ten well-written commonplaces, mixed: 20 of 20 sorted correctly. One small trial, with its limits, in `bench/results/v3-checker/`.
+- **Version 2 (angle run)** against a single plain session on the same subject (`bench/results/v2-self-pass/`): 83 items against 75, with 44 in common, for about 15.6× the tokens. A quick run that stops on budget is not exhaustive, and its report says so.
 
 ## How v2 was made
 
