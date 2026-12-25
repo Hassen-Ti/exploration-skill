@@ -12,7 +12,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "skills", "exclusion-exploration", "scripts"))
+sys.path.insert(0, os.environ.get("LEDGER_DIR") or os.path.join(
+    HERE, "..", "skills", "exclusion-exploration", "scripts"))
 
 import ledger  # noqa: E402
 
@@ -64,7 +65,7 @@ class RunFixture(unittest.TestCase):
 
     def play(self, keeps=0, dups=(), quality=0, kind="items", angle=None,
              priority=2, extra_verdicts=(), n_candidates=None, new_angles=(),
-             read="3/3", blocked=()):
+             read="3/3", blocked=(), read_files="object.md"):
         """Write a candidates file and a verdict file for the due round.
         `read` is the generator's `Read:` line (None leaves it out) and
         `blocked` its `Blocked:` lines."""
@@ -98,7 +99,7 @@ class RunFixture(unittest.TestCase):
                   "w", encoding="utf-8") as handle:
             head = [f"# Round {rnd}"]
             if read is not None:
-                head.append(f"Read: {read} (object.md)")
+                head.append(f"Read: {read} ({read_files})")
             head += [f"Blocked: {b}" for b in blocked]
             handle.write("\n".join(head) + "\n"
                          + ("\n".join(cands) or "ZERO ITEMS") + "\n")
@@ -326,7 +327,7 @@ class TestVerifyAndFinalize(RunFixture):
             "QUESTION\nQ?\n\nVERDICT\nTwo findings [K01.1].\n\n"
             "KEY FINDINGS\n- [K01.2] second\n\nTO SETTLE\n\n"
             f"COVERAGE\nexplore, standard | {total} rounds, saturation | "
-            "verified 2 of 2\n\nACTION\nFix.\n\nANNEX — all items\n")
+            "verified 2 of 2 | not measured\n\nACTION\nFix.\n\nANNEX — all items\n")
         with open(os.path.join(self.run_dir, "report.md"), "w", encoding="utf-8") as h:
             h.write(report)
         code, data, _ = run("finalize", self.run_dir)
@@ -353,7 +354,8 @@ class TestVerifyAndFinalize(RunFixture):
             json.dump(st, h)
         self._to_phase_2()
         code, _, err = self._results([
-            {"item": "K01.1", "status": "confirmed", "evidence": "x:1 \"y\""}])
+            {"item": "K01.1", "status": "confirmed",
+             "evidence": "https://example.org/rule \"the rule says so\""}])
         self.assertEqual(code, 2)
         self.assertIn("official", err)
 
@@ -413,7 +415,8 @@ class TestUnreadableSource(RunFixture):
         total = st["counters"]["total_rounds"]
         stop = st["investigations"][0]["stop"]
         text = (f"QUESTION\nQ?\n\nVERDICT\n{verdict}\n\nCOVERAGE\nexplore, standard | "
-                f"{total} rounds, {stop} | verified 0 of 0 | {coverage_extra}\n\n"
+                f"{total} rounds, {stop} | verified 0 of 0 | not measured | "
+                f"{coverage_extra}\n\n"
                 "ACTION\nRead the source.\n\nANNEX — all items\n")
         with open(os.path.join(self.run_dir, "report.md"), "w", encoding="utf-8") as h:
             h.write(text)
@@ -445,7 +448,7 @@ class TestUnreadableSource(RunFixture):
         self.assertTrue(any("COVERAGE" in p and "not read" in p for p in data["problems"]))
         # ... and one that says it passes; the annex lists the source.
         code, data, _ = self._report(
-            "Run incomplete (sources blocked): 1 source could not be read.",
+            "[incomplete] 1 source could not be read: the run is not complete.",
             "1 source not read (see annex)")
         self.assertEqual(code, 0, data)
         with open(os.path.join(self.run_dir, "report.md"), encoding="utf-8") as h:
@@ -521,7 +524,8 @@ class TestUnreadableSource(RunFixture):
         self.assertEqual(self.state()["investigations"][0]["stop"], "saturation")
         code, data, _ = self._report("Nothing confirmed.")
         self.assertEqual(code, 1)
-        code, data, _ = self._report("Nothing confirmed. 1 source could not be read.",
+        code, data, _ = self._report("[incomplete] Nothing confirmed. 1 source could "
+                                     "not be read.",
                                      "1 source not read")
         self.assertEqual(code, 0, data)
 
@@ -578,7 +582,7 @@ class TestComplete(RunFixture):
         body = "\n\n".join(f"{h}\nnothing" for h in heads if h != "COVERAGE")
         total = self.state()["counters"]["total_rounds"]
         report = (body + f"\n\nCOVERAGE\ncomplete, standard | {total} rounds, saturation"
-                  " | verified 0 of 0\n\nANNEX — all items\n")
+                  " | verified 0 of 0 | not measured\n\nANNEX — all items\n")
         with open(os.path.join(self.run_dir, "report.md"), "w", encoding="utf-8") as h:
             h.write(report)
         code, data, _ = run("finalize", self.run_dir)

@@ -1,0 +1,59 @@
+== Read lines in this run's rounds/ ==
+rounds/r01-candidates.md:2:Read: 2220/2220 (object/SKILL.md, object/prompts/angle-gap.md, object/prompts/generator.md, object/prompts/judge.md, object/prompts/verifier.md, object/prompts/writer.md, object/ledger.py)
+rounds/r02-candidates.md:2:Read: 1621/1621 (object/ledger.py)
+rounds/r03-candidates.md:2:Read: 2220/2220 (object/SKILL.md 242, object/prompts/generator.md 64, object/prompts/judge.md 77, object/prompts/verifier.md 70, object/prompts/writer.md 94, object/prompts/angle-gap.md 52, object/ledger.py 1621; plus framing.md 21, exclusions.md 11)
+rounds/r04-candidates.md:2:Read: 2220/2220 (object/SKILL.md 242, object/prompts/angle-gap.md 52, object/prompts/generator.md 64, object/prompts/judge.md 77, object/prompts/verifier.md 70, object/prompts/writer.md 94, object/ledger.py 1621)
+rounds/r05-candidates.md:2:Read: 2297/2297 (framing.md 21, exclusions.md 56, object/SKILL.md 242, object/ledger.py 1621, object/prompts/generator.md 64, judge.md 77, verifier.md 70, writer.md 94, angle-gap.md 52)
+rounds/r06-candidates.md:2:Read: 2220/2220 (object/SKILL.md 242, object/prompts/generator.md 64, judge.md 77, verifier.md 70, writer.md 94, angle-gap.md 52, object/ledger.py 1621 — the 7 snapshot files listed in framing.md:13; object/__pycache__/ledger.cpython-313.pyc is a binary bytecode cache created mid-run, not in the snapshot list, not counted, see C06.8)
+rounds/r07-candidates.md:2:Read: 2220/2220 (object/SKILL.md 242, object/ledger.py 1621, object/prompts/generator.md 64, angle-gap.md 52, judge.md 77, verifier.md 70, writer.md 94: the 7 files of the framing snapshot list; object/__pycache__/ledger.cpython-313.pyc is binary bytecode created mid-run, not in that list, not readable as text)
+rounds/r08-candidates.md:2:Read: 2220/2220 (object/SKILL.md 242, object/ledger.py 1621, object/prompts/generator.md 64, judge.md 77, verifier.md 70, writer.md 94, angle-gap.md 52: the 7 snapshot files listed in framing.md)
+rounds/r09-candidates.md:2:Read: 1863/1863 (object/ledger.py 1621 lines, the part named for A2; object/SKILL.md 242 lines, for context)
+
+== snapshot line counts (wc -l) ==
+   242 object/SKILL.md
+    52 object/prompts/angle-gap.md
+    64 object/prompts/generator.md
+    77 object/prompts/judge.md
+    70 object/prompts/verifier.md
+    94 object/prompts/writer.md
+  1621 object/ledger.py
+    21 framing.md
+   104 exclusions.md
+  2345 total
+
+== state.json: snapshot list and per-round read/outcome ==
+snapshot files: ['object/SKILL.md', 'object/prompts/angle-gap.md', 'object/prompts/generator.md', 'object/prompts/judge.md', 'object/prompts/verifier.md', 'object/prompts/writer.md', 'object/ledger.py']
+01 A1 read= full outcome= productive
+02 A2 read= full outcome= productive
+03 A3 read= full outcome= productive
+04 A4 read= full outcome= productive
+05 A5 read= full outcome= productive
+06 A1 read= full outcome= productive
+07 A5 read= full outcome= productive
+08 A1 read= partial outcome= productive
+09 A2 read= full outcome= productive
+
+== does the ledger compare Read total with the snapshot? ==
+392:    snapshot = []
+399:                            ignore=_snapshot_ignore(run_dir))
+402:        snapshot.extend(_hashes(target, run_dir))
+433:        "snapshot": snapshot,
+452:            "snapshot_files": len(snapshot), "next": schedule(_copy(state))}
+475:def _snapshot_ignore(run_dir: str):
+533:    if state["snapshot"]:
+534:        lines.append("- Object snapshot (locators refer to these copies): "
+535:                     + ", ".join(s["file"] for s in state["snapshot"][:20])
+536:                     + (" …" if len(state["snapshot"]) > 20 else ""))
+1512:                   help="file or folder to snapshot into object/")
+
+== end-to-end: snapshot of the 7 object files (2220 lines); dry round reads only ledger.py ==
+$ ledger.py init /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K09.9 --mode explore --question q --profile quick --angle 'A1n | s1' --angle 'A2n | s2' --angle 'A3n | s3' --object /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/objcopy/SKILL.md --object /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/objcopy/prompts --object /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/objcopy/ledger.py
+  rc=0
+  {
+  }
+snapshot files: 7
+$ ledger.py record /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K09.9
+  rc=0
+  {
+  }
+A1: ('A1', 'closed') | round 01 read: full outcome: dry

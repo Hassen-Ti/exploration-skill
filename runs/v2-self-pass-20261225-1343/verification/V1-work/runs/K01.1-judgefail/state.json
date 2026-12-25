@@ -1,0 +1,129 @@
+{
+  "schema": 2,
+  "skill_version": "unknown",
+  "created": "2026-12-25T14:56",
+  "run_dir": "/home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K01.1-judgefail",
+  "mode": "explore",
+  "regulated": false,
+  "budget": {
+    "max_total_rounds": 12,
+    "max_verifications": 10,
+    "blind_draw": false,
+    "profile": "quick",
+    "max_items_per_round": 10,
+    "max_depth": 2
+  },
+  "counters": {
+    "total_rounds": 1,
+    "verifications_used": 0,
+    "failed_in_a_row": 1,
+    "unread_in_a_row": 0
+  },
+  "phase": 1,
+  "cursor": 0,
+  "investigations": [
+    {
+      "id": "I0",
+      "question": "q",
+      "depth": 0,
+      "parent_item": null,
+      "angles": [
+        {
+          "id": "A1",
+          "name": "A1n",
+          "scope": "s1",
+          "origin": "framing",
+          "status": "open",
+          "rounds": 0,
+          "kept": 0,
+          "last_yield": null,
+          "overflow": false,
+          "noisy_streak": 0,
+          "unread_streak": 0,
+          "parts_seen": []
+        },
+        {
+          "id": "A2",
+          "name": "A2n",
+          "scope": "s2",
+          "origin": "framing",
+          "status": "open",
+          "rounds": 0,
+          "kept": 0,
+          "last_yield": null,
+          "overflow": false,
+          "noisy_streak": 0,
+          "unread_streak": 0,
+          "parts_seen": []
+        },
+        {
+          "id": "A3",
+          "name": "A3n",
+          "scope": "s3",
+          "origin": "framing",
+          "status": "open",
+          "rounds": 0,
+          "kept": 0,
+          "last_yield": null,
+          "overflow": false,
+          "noisy_streak": 0,
+          "unread_streak": 0,
+          "parts_seen": []
+        },
+        {
+          "id": "A4",
+          "name": "A4n",
+          "scope": "s4",
+          "origin": "framing",
+          "status": "open",
+          "rounds": 0,
+          "kept": 0,
+          "last_yield": null,
+          "overflow": false,
+          "noisy_streak": 0,
+          "unread_streak": 0,
+          "parts_seen": []
+        }
+      ],
+      "parts": [],
+      "closures": 0,
+      "gap_checked_at": -1,
+      "blind_checked_at": -1,
+      "coverage_estimate": null,
+      "stop": null,
+      "round_limit": 9
+    }
+  ],
+  "items": [],
+  "rounds": [
+    {
+      "round": "01",
+      "investigation": "I0",
+      "kind": "failed",
+      "angle": "A1",
+      "part": null,
+      "candidates": 0,
+      "kept": 0,
+      "dup": 0,
+      "merged": 0,
+      "rejected": 0,
+      "outcome": "failed",
+      "overflow": false
+    }
+  ],
+  "failures": [
+    {
+      "role": "judge",
+      "kind": "other",
+      "note": "",
+      "phase": 1,
+      "at": "2026-12-25T14:56:12",
+      "round": "01",
+      "angle": "A1"
+    }
+  ],
+  "resumes": [],
+  "snapshot": [],
+  "injections": [],
+  "sources": []
+}

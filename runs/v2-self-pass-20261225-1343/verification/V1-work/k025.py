@@ -1,0 +1,33 @@
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from h import *
+def show(d, tag):
+    s = state(d); inv = s["investigations"][0]
+    print(f"[{tag}] stop={inv['stop']} phase={s['phase']} counters={s['counters']} "
+          f"round_limit={inv['round_limit']} angles={[(a['id'], a['status'], a['rounds']) for a in inv['angles']]}")
+print("== Scenario A: two rate-limit generator failures, then extend ==")
+d = run_dir("K02.5-extend"); init(d)
+L("fail", d, "--role", "generator", "--kind", "rate-limit", "--note", "429 after backoff")
+L("fail", d, "--role", "generator", "--kind", "rate-limit", "--note", "429 after backoff")
+show(d, "after 2 fails")
+L("next", d)
+L("extend", d, "--rounds", "6", "--reason", "rate limit over")
+show(d, "after extend")
+L("next", d)
+L("record", d)
+show(d, "end A")
+print("\n== Scenario B: two failures, then add-angle ==")
+d2 = run_dir("K02.5-addangle"); init(d2)
+L("fail", d2, "--role", "generator", "--kind", "rate-limit")
+L("fail", d2, "--role", "judge", "--kind", "rate-limit")
+L("next", d2)
+L("add-angle", d2, "A4n | s4")
+show(d2, "after add-angle")
+L("next", d2)
+print("\n== Scenario C (refutation probe): extend with --angle ==")
+d3 = run_dir("K02.5-extend-angle"); init(d3)
+L("fail", d3, "--role", "generator", "--kind", "rate-limit")
+L("fail", d3, "--role", "generator", "--kind", "rate-limit")
+L("next", d3)
+L("extend", d3, "--rounds", "6", "--angle", "A5n | s5")
+show(d3, "after extend --angle")

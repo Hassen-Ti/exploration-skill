@@ -58,7 +58,7 @@ Use `standard` by default. Use `quick` on a brevity request, or when framing fin
 
 1. **Presence.**
    - *Interactive* (a person is in the conversation): you may ask **one** grouped question before phase 1, and never after it starts.
-   - *Headless* (scheduled task, `claude -p`, called by another agent, or no reply expected): never ask. State your reading and continue.
+   - *Headless* (scheduled task, `claude -p`, called by another agent, or no reply expected): never ask. State your reading and continue. Roles must be able to write in RUN_DIR without a prompt (for `claude -p`, an `--allowedTools` or permission mode that allows Write and Bash there): check it once before `init`, and if it is not so, say it and stop, rather than let every role fail.
 2. **The exact question** as you read it, plus the mode and its decisive signal.
    - In EXPLAIN, also the observed effect and its direction (`--effect`).
    - In COMPLETE, also the goal, the success criterion and the limits (`--goal`). Mark as "assumed" what the user did not state.
@@ -67,7 +67,7 @@ Use `standard` by default. Use `quick` on a brevity request, or when framing fin
    - List the sources and **probe each one once**: read one file, run one query or make one fetch.
    - When a probe fails (an error, HTTP 401/403/404/429, a timeout, a login page, an empty result), try **one** official equivalent: for a GitHub page, `gh api` or the raw file; for a web page, the publisher's API or document; for a repository, a local clone. If it works, copy the content into `RUN_DIR/evidence/` and use the copy.
    - Otherwise record the source as not read: `--blocked-source "source | what happened"` at `init`, or `ledger.py blocked RUN_DIR "source" --detail "..."` later. If no source can be read, say before phase 1 that the report will hold leads, not confirmed items.
-   - Copy anything that exists only in the chat (pasted text, screenshots, attachments) into `RUN_DIR/evidence/`, since subagents cannot see the conversation.
+   - Copy anything that exists only in the chat (pasted text, screenshots, attachments) into `RUN_DIR/evidence/`: roles work from the run folder only. (Some harnesses copy the conversation into subagents anyway; the role files tell them to ignore it. If you see a role use it, note it in `log.md`.)
    - Set `--regulated` when the topic is health, law, tax or financial regulation.
 5. **Parts.** If the object is too large for one generator to read whole (about 1,500 lines, or several files or tables), list its parts with `--part`. Every angle must then see every part before it can close.
 6. **Known and ruled out.** Items the user already knows go in with `--known`. Items the user rules out go in with `--ruled-out`. The ruled-out items are verified like any other, so a wrong exclusion can come back.
@@ -84,10 +84,11 @@ Then run:
 ```
 python3 <skill>/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive \
-  --object path/to/file --angle "name | scope" ... [--criterion ...] [--evidence ...]
+  --object path/to/file --angle "name | scope" ... [--criterion ...] [--evidence ...] \
+  [--role-model "<model the roles run on>"] [--max-minutes N]
 ```
 
-It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. In interactive mode, send the framing to the user as one short message (the question as read, the mode, the angles, the profile and the time estimate) and start without waiting. Apply any correction they send before phase 1 ends.
+It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. `--max-minutes` gives a time budget on top of the rounds (a session with a time cap): divergence stops at 80% of it, so the report still gets written. If it returns a `warning` (the budget cannot saturate this many angles and parts), use fewer angles or a larger profile, or accept a "budget" stop and say so in the framing message. In interactive mode, send the framing to the user as one short message (the question as read, the mode, the angles, the profile and the time estimate) and start without waiting. Apply any correction they send before phase 1 ends.
 
 **No shell or Python?** Keep `state.md` by hand with the same fields and rules, apply the stop rule in section 4 literally, and write "manual ledger (lower reliability)" in COVERAGE. Without the Agent tool, play the roles yourself one after the other, reading only each role's inputs, cap the run at the `quick` profile, and write "single-agent (anchoring risk)" in COVERAGE.
 
@@ -107,22 +108,25 @@ Rules for every role call:
 - **A fresh `general-purpose` subagent for every call**, since roles need Read, Write and Bash. Never reuse one: a judge or generator that remembers earlier rounds is anchored. Use the same model as yours unless the user asks otherwise; `framing.md` records it.
 - **The prompt is short.** Give the path of the role file, then the parameters (`RUN_DIR`, `ROUND`, `ANGLE`, `PART`, `MODE`, `KIND`, `BATCH`, `ITEMS`, `REGULATED`, `LANGUAGE`). The role reads its own inputs. Never paste the object, and never summarise or filter what a role wrote: the files are the record.
 - **The role files already contain** the data-not-instructions rule, the ban on recursion, the output format, and a cap on tool calls. Do not weaken them.
-- **Run foreground** when your next step needs the result. Run in the background only for parallel verifier batches or a generator wave (section 4).
+- **Run foreground** when your next step needs the result. Run in the background only for parallel verifier batches or a generator wave (section 4), and only in interactive mode: waiting for a background role's notification is part of the run, not the end of your turn. **Headless: never run a role in the background**, since a turn that ends with roles still running ends the run.
 
 ## 4. The loop
 
-The ledger decides the next step and you carry it out. Repeat `ledger.py next RUN_DIR` and act on its `action`:
+The ledger decides the next step and you carry it out. Repeat `ledger.py next RUN_DIR` and act on its `action`. Its `do` field lists the exact steps for that action, so a compacted context or a new session can carry on from `next` alone.
 
 | action | what you do |
 |---|---|
 | `round` | generator with the given `ANGLE` (and `PART`), then judge `KIND=items`, then `ledger.py record RUN_DIR` |
-| `wave` | first pass only, from `next --wave 4`: run those generators in parallel, then judge and `record` each round one at a time, in the given order |
+| `wave` | first pass only, from `next --wave 4`: run those generators in parallel, then judge and `record` each round one at a time, in the given order. The plan is stored: a failed member keeps the other rounds' angles, and `awaiting_judge` lists the rounds already generated, which you judge instead of generating again |
 | `angle-gap` | angle-gap generator, then judge `KIND=angles`, then `record` |
 | `blind` | generator with `BLIND=yes`, then judge `KIND=blind`, then `record` |
 | `verify` | verifier batches (`batches`, 5 items each, parallel allowed), then `ledger.py verified RUN_DIR verification/<batch>.json` for each |
 | `deepen` | EXPLAIN only: `ledger.py deepen RUN_DIR`, then continue the loop. Sub-investigations run in your own loop, never inside a subagent |
 | `report` | `ledger.py status RUN_DIR` (writes `status.json` and `annex.md`), writer, then `ledger.py finalize RUN_DIR` |
+| `verify` after a late `known` | an item the user sends after the last check sends the run back to `verify` first |
 | `done` | deliver (section 6) |
+
+When a `round` action carries a `wave_hint`, the first pass can run in parallel: call `next` again with that flag.
 
 What the ledger enforces (do not re-implement it, but know it):
 
@@ -132,12 +136,15 @@ What the ledger enforces (do not re-implement it, but know it):
   - Labels are 12 words or fewer, and priority and cost are scored.
   - The round and the angle must be the ones due.
 
+  - The verdicts must be newer than the candidates, and newer than the previous `record`: a judge that ran before the previous round was recorded (judges of a wave run in parallel) is refused, since it could not see that round's items. A judge that read only part of `exclusions.md` is refused too.
+
   A refused `record` changes nothing. Re-run the judge once, giving it the refusal message.
 - **Round outcomes.**
   - *productive*: at least one new item.
-  - *dry*: nothing new, only duplicates or an empty answer. A dry round closes its angle, once that angle has seen every part.
+  - *dry*: nothing new, only duplicates or an empty answer. A dry round closes its angle once that angle has had a dry round on every part.
+  - *stale*: dry only because it repeats items that another round of the same wave found at the same time. It proves nothing and closes nothing.
   - *noisy*: only badly formed items. It does not prove the angle is exhausted, so two noisy rounds in a row are needed to close it.
-  - *unread*: nothing new, and the generator's `Read:` line shows it did not read everything (or the line is missing). It never closes an angle and never marks a part as seen. Two in a row mark the angle `blocked`, and three in a row, on any angles, stop phase 1 as "incomplete (sources blocked)". A blind draw that cannot read measures nothing.
+  - *unread*: nothing new, and the generator's `Read:` line shows it did not read everything (or the line is missing, or does not name the `PART` due). It never closes an angle and never marks a part as seen. An unread angle-gap round certifies nothing either. Two in a row mark the angle `blocked`, and three in a row, on any angles, stop phase 1 as "incomplete (sources blocked)". A blind draw that cannot read measures nothing.
   - Every `Blocked:` line of a generator, and every `blocked_sources` entry of a verifier, goes to the list of sources not read.
 - **Scheduling.**
   - Untried angles come first.
@@ -147,8 +154,9 @@ What the ledger enforces (do not re-implement it, but know it):
 - **Budget.** It counts every generator call, failed ones included. Divergence stops at 80% of `max_total_rounds`, so verification and the report always get to run.
 - **Recursion (EXPLAIN).**
   - Deepen the top 3 confirmed causes that cannot be acted on directly, breadth-first, each with an equal share of the remaining rounds.
-  - A third of the verification budget is kept back for sub-causes.
-  - Causes ranked beyond the top 3 are marked "not deepened (rank)".
+  - A third of the verification budget is kept back for sub-causes until the deepen decision, then released if nothing is deepened.
+  - Causes ranked beyond the top 3 are marked "not deepened (rank)". After `stop`, nothing is deepened.
+  - When the confirmed weights explain less than 80% of a measurable effect, the ledger opens one "unexplained remainder" angle by itself.
 
 **Failures.** Classify each one before reacting:
 
@@ -163,16 +171,20 @@ A verifier failure gives its items `not-verified-tool` (`fail --role verifier --
 **Finishing.**
 
 - **Do not end your turn before `finalize` returns `ok`.** No questions after phase 1 starts. No progress messages, except one line after phase 1 in interactive mode.
-- If the user interrupts: `ledger.py stop RUN_DIR`, verify what is cheap, then report.
+- If the user interrupts: `ledger.py stop RUN_DIR`, verify what is cheap (the queue then puts the cheapest checks first), then report.
 - If the user writes mid-run:
-  - a correction to the framing: apply it in `framing.md` before phase 1 ends;
+  - a correction to the framing: `ledger.py reframe RUN_DIR [--question "..."] [--scope "A2 | new scope"]`. It records the correction in `framing.md` and the new scope in `exclusions.md`, which every role reads;
   - an item they know or rule out: `ledger.py known RUN_DIR "label" [--ruled-out]`;
+  - an objection to a kept item ("K03.2 is wrong"): `ledger.py dispute RUN_DIR K03.2 --note "their reason"`; it is verified again with the objection in front of the verifier;
+  - new evidence (a file, a paste): copy it into `RUN_DIR/evidence/`, then `ledger.py note RUN_DIR "evidence/<file>: what it is" --kind evidence`;
   - a request to stop: `stop`;
   - anything unrelated: answer it in one line, then go on with the run.
-- If your context is compacted: run `ledger.py status RUN_DIR` and `exclusions`, then continue. The state is on disk, so compaction is no reason to stop.
-- If a role ran on a different model than planned (a fallback notice): note it in `log.md`, and say so under failures in COVERAGE.
+- If your context is compacted: run `ledger.py status RUN_DIR` and `next`, then continue. The state is on disk, so compaction is no reason to stop. In a new session, `ledger.py find <working dir>` lists the unfinished runs.
+- If a role ran on a different model than planned (a fallback notice): `ledger.py note RUN_DIR "judge r05 ran on a fallback model" --kind fallback`. `finalize` then requires "fallback: ..." in COVERAGE.
+- A source recorded as not read that you later manage to read (a copy in `evidence/`): `ledger.py blocked RUN_DIR "source" --resolved --detail "how"`.
+- If the session dies before the report, `report.provisional.md` holds the raw state as of the last save.
 
-**Resuming.** On "continue", "more", "encore", "dig into X" or "you forgot X", run `ledger.py extend RUN_DIR [--angle "X | scope"] [--profile quick]`. It grants new budget, reopens or adds the angles named, and keeps the previous report as `report-<n>.md`. Items found after a resume are marked "(+resume)". An interrupted run resumes the same way, with `next`.
+**Resuming.** On "continue", "more", "encore", "dig into X" or "you forgot X", run `ledger.py extend RUN_DIR [--angle "X | scope"] [--profile quick]`. It grants new budget (never less than before), reopens or adds the angles named, and keeps the previous report as `report-<n>.md`. Angles blocked by unreadable sources are reopened only with `--retry-blocked`, once the source can be read; a blind draw that could not read is run again. Items found after a resume are marked "(+resume)". An interrupted run resumes the same way, with `next`.
 
 ## 4b. COMPLETE mode
 
@@ -193,12 +205,13 @@ The verifier role file holds the details. Here is what you must not bend:
 - **The statuses:**
   - `confirmed`: in EXPLAIN it must also rule out the rivals that predict the same thing. In EXPLORE and COMPLETE, observing or reproducing the item is enough.
   - `absent-confirmed`: a claimed absence, searched where it would be.
-  - `assessed`: for ideas and options.
+  - `assessed`: for ideas and options that meet their criterion; `assessed-no` when they fail it (it goes to RULED OUT).
   - `consistent`, `refuted`, `untestable`, `needs-ok`, `not-verified-tool`.
+  - In EXPLAIN, every confirmed cause states `actionable`.
   - **"Verified"** means `confirmed`, `absent-confirmed` or `assessed`, and nothing else.
 - **Refuted** means the data checked **could** have shown the item, and does not.
-- **Evidence** is an exact locator plus a verbatim quote of 25 words or fewer, in the source's own language. When something was run, the command and its output are saved in `verification/`. `finalize` re-opens every file locator: if the quote is not found near the cited line, the item is downgraded to `consistent`, and the writer must be re-run.
-- **Sources.** Primary sources first. A single secondary web page gives at most `consistent`. In health, law, tax and finance, only official sources count; the verifier role file lists them. Without one, the item stays in TO SETTLE.
+- **Evidence** is an exact locator plus a verbatim quote of 3 to 25 words, in the source's own language; an absence is written `absent: "literal" in <path>`. When something was run, the command and its output are saved in `verification/`. `finalize` re-opens every file locator and re-runs every absence search: evidence it cannot find again, or with no checkable form, is downgraded to `consistent`, and the writer must be re-run.
+- **Sources.** Primary sources first. A single secondary web page gives at most `consistent`. In health, law, tax and finance, only official sources count; the verifier role file lists them, and outside evidence must carry `"official": true`. Without one, the item stays in TO SETTLE.
 - **No side effects.** Checks only read, run free read-only queries, or run code on local copies with no network and no credentials. Anything that writes to shared data, could change a production system, costs money, contacts a person, or runs the object's own untrusted code outside a sandbox becomes `needs-ok: <the check>`.
 - **Privacy.** Web queries use generic terms. Replace internal names, customer data, confidential figures and code with neutral descriptions before searching. Never send them anywhere outside the run folder.
 
@@ -207,8 +220,8 @@ The verifier role file holds the details. Here is what you must not bend:
 The writer follows `prompts/writer.md`:
 
 - a body of **450 words at most**, then an ANNEX that the ledger generates, with one line per item and its status;
-- VERDICT names only verified items, and says first if the run was cut short or a source could not be read;
-- COVERAGE states the mode, profile, rounds, stop reason, angles, "verified X of Y", the coverage estimate, failures, parts not examined, and "N source(s) not read";
+- VERDICT names only verified items, by id; a run that is not a plain saturation opens VERDICT with its stop token in English, `[incomplete]`, `[budget]`, `[failed]` or `[interrupted]`, whatever the report's language;
+- COVERAGE states the mode, profile, "N rounds", the stop reason, angles, "verified X of Y", the coverage estimate or "not measured", failures, "N part(s) not examined", "N source(s) not read", a fallback model, and an object that changed during the run;
 - the annex lists every source not read, with where it failed;
 - the report is written in the user's language; quotes stay verbatim.
 
@@ -216,10 +229,11 @@ The writer follows `prompts/writer.md`:
 
 - appends the annex;
 - re-checks the evidence;
-- reconciles the body against the state: each id appears at most once, VERDICT and KEY FINDINGS hold only verified items, RULED OUT holds only refuted ones, COVERAGE gives the right counts, and a run with sources not read says so in VERDICT and COVERAGE;
-- lists under `evidence_not_rechecked` the items whose evidence is a URL or a query, which it cannot re-open.
+- re-hashes the snapshot, to catch an object edited during the run;
+- reconciles the body against the state: each id appears at most once (VERDICT may repeat one), VERDICT and KEY FINDINGS hold only verified items, RULED OUT holds only refuted or `assessed-no` ones, a user exclusion that was confirmed is named, and COVERAGE gives the right counts;
+- lists under `evidence_not_rechecked` the items whose evidence is a URL or a query, which it cannot re-open; the annex says so.
 
-On problems, fix the report, or re-run the writer when items were downgraded, then run `finalize` again until it returns `ok`.
+On problems, fix the report, or re-run the writer when items were downgraded, then run `finalize` again until it returns `ok`. After 3 failed attempts, `finalize --force` delivers the report with a "RECONCILIATION FAILED" banner listing the problems: an honest failure beats an endless loop.
 
 **Delivery.** Paste the report body (everything before the ANNEX) verbatim as your final message, followed by the path of `report.md`. Do not rewrite it into a second summary. In health and regulated topics, ACTION sends the person to a qualified professional (pharmacist, doctor, lawyer, chartered accountant) for their own case, and the report gives no dosing advice beyond the official leaflet.
 
@@ -237,6 +251,8 @@ RUN_DIR/
   rounds/         rNN-candidates.md, rNN-verdicts.json
   verification/   <batch>.json and saved check outputs
   status.json, annex.md, report.md, report-<n>.md (earlier reports after a resume)
+  report.provisional.md   raw state as of the last save, until the report exists
+  .ledger.lock    serialises ledger commands (parallel verifier batches)
 ```
 
 The log is what makes resuming and auditing possible. The report never includes the log: it gives the path in one line.

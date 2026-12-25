@@ -1,0 +1,119 @@
+== init without --object; three dry ZERO ITEMS rounds with 'Read: 0/0' ==
+$ ledger.py init /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.4 --mode explore --question q --profile quick --angle 'A1n | s1' --angle 'A2n | s2' --angle 'A3n | s3'
+  rc=0
+  {
+      "max_total_rounds": 12,
+      "max_verifications": 10,
+      "blind_draw": false,
+      "profile": "quick",
+      "max_items_per_round": 10,
+      "max_depth": 2
+    },
+    "angles": [
+      "A1 A1n",
+      "A2 A2n",
+      "A3 A3n"
+    ],
+    "snapshot_files": 0,
+    "next": {
+      "round": "01",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+snapshot: []
+$ ledger.py record /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.4
+  rc=0
+  {
+    "round": "01",
+    "kind": "items",
+    "angle": "A1",
+    "part": null,
+    "candidates": 0,
+    "kept": 0,
+    "dup": 0,
+    "merged": 0,
+    "rejected": 0,
+    "outcome": "unread",
+    "read": "none",
+    "overflow": false,
+    "kept_ids": [],
+    "angle_status": "open",
+    "next": {
+      "round": "02",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A2",
+      "angle_name": "A2n",
+      "scope": "s2"
+    }
+  }
+$ ledger.py record /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.4
+  rc=0
+  {
+    "round": "02",
+    "kind": "items",
+    "angle": "A2",
+    "part": null,
+    "candidates": 0,
+    "kept": 0,
+    "dup": 0,
+    "merged": 0,
+    "rejected": 0,
+    "outcome": "unread",
+    "read": "none",
+    "overflow": false,
+    "kept_ids": [],
+    "angle_status": "open",
+    "next": {
+      "round": "03",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A3",
+      "angle_name": "A3n",
+      "scope": "s3"
+    }
+  }
+$ ledger.py record /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.4
+  rc=0
+  {
+    "round": "03",
+    "kind": "items",
+    "angle": "A3",
+    "part": null,
+    "candidates": 0,
+    "kept": 0,
+    "dup": 0,
+    "merged": 0,
+    "rejected": 0,
+    "outcome": "unread",
+    "read": "none",
+    "overflow": false,
+    "kept_ids": [],
+    "angle_status": "open",
+    "next": {
+      "action": "report",
+      "stop": "incomplete (sources blocked)"
+    }
+  }
+stop: incomplete (sources blocked) | phase: 3
+angles: [('A1', 'open', 1), ('A2', 'open', 1), ('A3', 'open', 1)]
+sources: []
+unread_in_a_row: 3
+$ ledger.py next /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.4
+  rc=0
+  {
+    "action": "report",
+    "stop": "incomplete (sources blocked)"
+  }
+
+== refutation probe: is a run without --object a documented path? ==
+65:3. **The object.** Pass the files under study with `--object`, so the ledger takes a snapshot of them. Every locator refers to that snapshot, so it does not drift while the run goes on. For a database or an API, record the query and the date of the extract instead.
+54:- The `Read:` line is required. If you could read nothing, write `Read: 0/0`.
+1511:    p.add_argument("--object", action="append", default=[],

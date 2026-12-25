@@ -1,0 +1,63 @@
+{
+  "skill_version": "2.0.0",
+  "mode": "explore",
+  "profile": "quick",
+  "phase": 4,
+  "counters": {
+    "total_rounds": 9,
+    "verifications_used": 10,
+    "failed_in_a_row": 0,
+    "unread_in_a_row": 0
+  },
+  "budget": {
+    "max_total_rounds": 12,
+    "max_verifications": 10,
+    "blind_draw": false,
+    "profile": "quick",
+    "max_items_per_round": 10,
+    "max_depth": 2
+  },
+  "stop": "budget",
+  "investigations": [
+    {
+      "id": "I0",
+      "question": "Which flaws, gaps or risks in exclusion-exploration v2 (SKILL.md, prompts, ledger.py) can stop a run from delivering, every time and with the same reliability, an exhaustive, duplicate-free exploration that ends in a short report of verified insights?",
+      "depth": 0,
+      "stop": "budget",
+      "coverage_estimate": null,
+      "angles": {
+        "A1": "orchestrator under real conditions: open, 3 rounds, 28 kept",
+        "A2": "ledger logic and stop rule: open, 2 rounds, 19 kept",
+        "A3": "role prompts: open, 1 rounds, 9 kept",
+        "A4": "report honesty: open, 1 rounds, 8 kept",
+        "A5": "interactions and combinations: open, 2 rounds, 19 kept"
+      },
+      "parts_not_examined": []
+    }
+  ],
+  "sources_not_read": [
+    {
+      "source": "object/__pycache__/ledger.cpython-313.pyc",
+      "detail": "binary CPython bytecode, not readable as text; created 14:04:18, after framing.md (13:43:20), so not part of the framed snapshot; its source object/ledger.py was read in full",
+      "origin": "generator",
+      "where": [
+        "r08"
+      ]
+    }
+  ],
+  "not_deepened": [],
+  "kept": 83,
+  "verified": "9 of 83",
+  "statuses": {
+    "confirmed": 9,
+    "not verified": 73,
+    "consistent": 1
+  },
+  "rejected_by_code": {},
+  "rounds_by_outcome": {
+    "productive": 9
+  },
+  "failures": [],
+  "resumes": [],
+  "injections": []
+}

@@ -1,0 +1,148 @@
+'Read: 10/10\n- Blocked: https://github.com/x — 404' -> ('full', [])
+'Read: 10/10\n**Blocked:** https://github.com/x — 404' -> ('full', [])
+'Read: 10/10\n* Blocked: https://github.com/x — 404' -> ('full', [])
+'Read: 10/10\nBlocked: https://github.com/x — 404' -> ('partial', [('https://github.com/x', '404')])
+'**Read:** 10/10' -> ('missing', [])
+'- Read: 10/10' -> ('missing', [])
+
+== end-to-end: dry round with bulleted Blocked line ==
+$ ledger.py init /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.1 --mode explore --question q --profile quick --angle 'A1n | s1' --angle 'A2n | s2' --angle 'A3n | s3'
+  rc=0
+  {
+    "run_dir": "/home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.1",
+    "budget": {
+      "max_total_rounds": 12,
+      "max_verifications": 10,
+      "blind_draw": false,
+      "profile": "quick",
+      "max_items_per_round": 10,
+      "max_depth": 2
+    },
+    "angles": [
+      "A1 A1n",
+      "A2 A2n",
+      "A3 A3n"
+    ],
+    "snapshot_files": 0,
+    "next": {
+      "round": "01",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py next /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.1
+  rc=0
+  {
+    "round": "01",
+    "investigation": "I0",
+    "depth": 0,
+    "action": "round",
+    "angle": "A1",
+    "angle_name": "A1n",
+    "scope": "s1"
+  }
+$ ledger.py record /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.1
+  rc=0
+  {
+    "round": "01",
+    "investigation": "I0",
+    "kind": "items",
+    "angle": "A1",
+    "part": null,
+    "candidates": 0,
+    "kept": 0,
+    "dup": 0,
+    "merged": 0,
+    "rejected": 0,
+    "outcome": "dry",
+    "read": "full",
+    "overflow": false,
+    "kept_ids": [],
+    "angle_status": "closed",
+    "next": {
+      "round": "02",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A2",
+      "angle_name": "A2n",
+      "scope": "s2"
+    }
+  }
+sources: []
+A1 status: [('A1', 'closed'), ('A2', 'open'), ('A3', 'open')]
+rounds: [('01', 'dry')]
+
+== control: plain Blocked line ==
+$ ledger.py init /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.1-control --mode explore --question q --profile quick --angle 'A1n | s1' --angle 'A2n | s2' --angle 'A3n | s3'
+  rc=0
+  {
+    "run_dir": "/home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.1-control",
+    "budget": {
+      "max_total_rounds": 12,
+      "max_verifications": 10,
+      "blind_draw": false,
+      "profile": "quick",
+      "max_items_per_round": 10,
+      "max_depth": 2
+    },
+    "angles": [
+      "A1 A1n",
+      "A2 A2n",
+      "A3 A3n"
+    ],
+    "snapshot_files": 0,
+    "next": {
+      "round": "01",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py record /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.1-control
+  rc=0
+  {
+    "round": "01",
+    "investigation": "I0",
+    "kind": "items",
+    "angle": "A1",
+    "part": null,
+    "candidates": 0,
+    "kept": 0,
+    "dup": 0,
+    "merged": 0,
+    "rejected": 0,
+    "outcome": "unread",
+    "read": "partial",
+    "overflow": false,
+    "kept_ids": [],
+    "angle_status": "open",
+    "next": {
+      "round": "02",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A2",
+      "angle_name": "A2n",
+      "scope": "s2"
+    }
+  }
+sources: [{'source': 'https://github.com/x', 'detail': '404', 'origin': 'generator', 'where': ['r01']}]
+A1 status: [('A1', 'open'), ('A2', 'open'), ('A3', 'open')]
+
+== refutation probe: other places that parse Blocked / Read ==
+86:READ_RE = re.compile(r"^\s*Read:\s*(\d+)\s*/\s*(\d+)", re.MULTILINE | re.IGNORECASE)
+87:BLOCKED_RE = re.compile(r"^\s*Blocked:\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
+88:NOT_READ_WORDS = re.compile(
+260:    blocked = [_split_blocked(b) for b in BLOCKED_RE.findall(cand_text)]
+261:    match = READ_RE.search(cand_text)
+1444:            and not NOT_READ_WORDS.search(sections.get("VERDICT", "")):
+object/prompts/generator.md:44:Blocked: <file or URL> — <what happened>
+object/prompts/angle-gap.md:41:Blocked: <file or URL> — <what happened>      (only for a source you could not read)

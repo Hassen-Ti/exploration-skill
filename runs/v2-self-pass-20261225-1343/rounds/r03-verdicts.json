@@ -1,0 +1,114 @@
+{
+  "round": "03",
+  "kind": "items",
+  "angle": "A3",
+  "verdicts": [
+    {
+      "candidate": "C03.1",
+      "verdict": "KEEP",
+      "label": "Angles added mid-run have no scope in framing.md for generators",
+      "location": "object/prompts/generator.md:9 (also object/ledger.py:445-446, object/ledger.py:1191, object/ledger.py:777, object/SKILL.md:79, object/SKILL.md:108)",
+      "angle": "A3",
+      "priority": 2,
+      "cost": 1,
+      "item": "Mechanism: generator.md:9 (and judge.md:9) take the angle's scope from framing.md, and SKILL.md:79 says that scope is the only angle text a generator ever receives. framing.md is written once, at `init` (ledger.py:445-446). Angles added later (judge `new_angles`, ledger.py:777; angle-gap; `extend`; `add-angle`) get a scope in state.json only. exclusions.md lists angles by id and name, without scope (ledger.py:1191), and SKILL.md:108 has no SCOPE parameter, although `next` returns it (ledger.py:349). A generator on a new angle works from a bare name and guesses the region, which gives off-angle filler or items that overlap existing angles. Prediction: after a round whose verdicts add a new angle, `grep A6 framing.md` finds nothing and the A6 line of exclusions.md has no scope text. Fix: re-render the angle list with scopes into framing.md on every `save`, or print each scope in exclusions.md, or pass SCOPE (from `next`) as a role parameter."
+    },
+    {
+      "candidate": "C03.2",
+      "verdict": "KEEP",
+      "label": "Verifier status assessed has no negative outcome yet counts verified",
+      "location": "object/prompts/verifier.md:44 (also object/ledger.py:68, object/ledger.py:1421)",
+      "angle": "A3",
+      "priority": 1,
+      "cost": 1,
+      "item": "Mechanism: verifier.md:44 defines `assessed` as 'scored against the criterion the item gives', with no threshold and no negative counterpart, and ledger.py:68 counts `assessed` as verified whatever the score. RULED OUT accepts only `refuted` (ledger.py:1421), so an option that scores badly against its own criterion has no place but KEY FINDINGS or VERDICT, where it reads as a verified finding. Prediction: a verifier batch giving an option `assessed` with the note 'scores poorly, not worth doing' is accepted by `verified`, and reconcile accepts that id in KEY FINDINGS and rejects it in RULED OUT. Fix: split into `assessed-positive` (verified) and `assessed-negative` (allowed in RULED OUT), or require the score to meet the item's decision rule."
+    },
+    {
+      "candidate": "C03.3",
+      "verdict": "KEEP",
+      "label": "No evidence format for absences: absent-confirmed escapes mechanical re-check",
+      "location": "object/prompts/verifier.md:48 (also object/prompts/verifier.md:41, object/ledger.py:1368-1372, object/ledger.py:998, object/SKILL.md:18)",
+      "angle": "A3",
+      "priority": 2,
+      "cost": 2,
+      "item": "Mechanism: verifier.md:48 allows only `file:line \"quote\"`, `query → row` or `URL \"quote\"` as evidence, and an absence has no line to quote. `verified` only checks that evidence is non-empty (ledger.py:998). The verifier either writes its search command, which EVIDENCE_RE does not match, so finalize skips it as not rechecked (ledger.py:1368-1372) while the item stays verified, or it quotes a nearby line, which passes the re-check while proving nothing about the absence. Either way a verified absence escapes the mechanical re-check promised by SKILL.md:18. Prediction: an `absent-confirmed` result with evidence 'grep -n timeout object/ledger.py → no match' is accepted by `verified`, listed under `evidence_not_rechecked` by `finalize`, and still counted as verified. Fix: define `search: <command> → 0 matches (verification/<file>.txt)` for absences and have `finalize` re-run the saved read-only search on the snapshot."
+    },
+    {
+      "candidate": "C03.4",
+      "verdict": "KEEP",
+      "label": "Verifier JSON template lacks the official flag regulated runs require",
+      "location": "object/prompts/verifier.md:57-63 (also object/ledger.py:1000-1002)",
+      "angle": "A3",
+      "priority": 2,
+      "cost": 1,
+      "item": "Mechanism: in a regulated run, ledger.py:1000-1002 refuses any verified status unless the result has `\"official\": true`, but the verifier's JSON template (verifier.md:57-63) has no `official` key and the text never asks for one. A verifier that follows its file exactly is refused every time. The retry with the error message then makes it add the flag itself, so `official` becomes a self-declared boolean that nothing checks; after a second refusal the batch goes `not-verified-tool`. Prediction: in a run initialised with `--regulated`, a verifier output in exactly the template's shape with status `confirmed` makes `ledger.py verified` exit with 'needs \"official\": true'. Fix: add `\"official\": true|false` to the template, defined as 'the evidence URL is on the official list above', and have the ledger check the evidence domain."
+    },
+    {
+      "candidate": "C03.5",
+      "verdict": "KEEP",
+      "label": "Writer template puts unverified ids in ledger's verified-only sections",
+      "location": "object/prompts/writer.md:25 (also object/prompts/writer.md:74, object/prompts/writer.md:21-22, object/ledger.py:79, object/ledger.py:1419)",
+      "angle": "A3",
+      "priority": 2,
+      "cost": 1,
+      "item": "Mechanism: writer.md:21 makes every line cite its id. Case (b) of VERDICT (writer.md:25) names the 'Strongest lead: X (status; missing: Y)', which is unverified by definition, and the COMPLETE template lets WHAT WAS ADDED list 'unverified' additions (writer.md:74). ledger.py:79 makes VERDICT and WHAT WAS ADDED verified-only (checked at ledger.py:1419), and writer.md:22 itself says VERDICT names only verified items. A writer obeying case (b) or the COMPLETE template fails `finalize` whenever nothing is verified, and in every COMPLETE run with an unverified addition. Prediction: a run with zero verified items, written per case (b) with the lead's id in VERDICT, gets the finalize problem '<id> is in VERDICT but its status is ...'. Fix: in case (b), name the lead in VERDICT without the id and cite it in TO SETTLE; list unverified COMPLETE additions under REMAINING BLIND SPOTS, not WHAT WAS ADDED; or drop WHAT WAS ADDED from the verified-only set and keep its 'unverified' tag."
+    },
+    {
+      "candidate": "C03.6",
+      "verdict": "KEEP",
+      "label": "Id-once rule pushes VERDICT into id-less prose reconcile never checks",
+      "location": "object/prompts/writer.md:21 (also object/prompts/writer.md:24, object/prompts/writer.md:38, object/ledger.py:1404-1420)",
+      "angle": "A3",
+      "priority": 2,
+      "cost": 2,
+      "item": "Mechanism: VERDICT names the 1 to 3 most important verified findings (writer.md:24) and KEY FINDINGS lists the verified items highest priority first (writer.md:38), so the same top ids belong in both; but writer.md:21 allows an id at most once in the body, and reconcile flags a repeat (ledger.py:1414-1416). The writer drops the ids from VERDICT. Reconcile enforces the verified-only rule only through ids (ledger.py:1404-1420), so whatever VERDICT says in prose, an unverified item included, passes. Prediction: a report citing the top id in both VERDICT and KEY FINDINGS gets '<id> appears 2 times in the body'; the same report with VERDICT rewritten as id-less prose naming an unverified item returns ok. Fix: require ids in VERDICT and exempt the VERDICT/KEY FINDINGS pair from the uniqueness rule, or check VERDICT text against the labels of unverified items."
+    },
+    {
+      "candidate": "C03.7",
+      "verdict": "DUP",
+      "of": "K01.11",
+      "merge": true,
+      "label": "Reconcile word checks are English-bound; translated reports fail finalize",
+      "detail": "another location: object/ledger.py:1432-1434 with object/prompts/writer.md:20. The stop-reason check needs the English first word of the stop (interrupted, failed, incomplete) in COVERAGE, so French reports fail too: 'incomplet' does not contain 'incomplete', 'interrompu' and 'échec' match nothing. Prediction: a French report for stop 'incomplete (sources blocked)' whose COVERAGE says 'arrêt : incomplet (sources bloquées)' gets 'COVERAGE does not state the stop reason (incomplete)'. Fix: the writer copies the stop string verbatim from status.json.",
+      "reason": "Same mechanism as K01.11 (reconcile matches fixed words while the writer writes in LANGUAGE), at another check; it shows that French fails too, so the kept label is now inaccurate."
+    },
+    {
+      "candidate": "C03.8",
+      "verdict": "KEEP",
+      "label": "COMPLETE report must copy whole idea within 450-word body cap",
+      "location": "object/prompts/writer.md:71 (also object/prompts/writer.md:21, object/ledger.py:1398, object/SKILL.md:184)",
+      "angle": "A3",
+      "priority": 3,
+      "cost": 2,
+      "item": "Mechanism: the COMPLETE template's IDEA (FINAL VERSION) holds 'the user's idea unchanged, with the additions marked' (writer.md:71), inside a body capped at 450 words (writer.md:21) and checked at 500 (ledger.py:1398). A plan longer than a few hundred words cannot fit: the writer either cuts the user's content, which breaks SKILL.md:184 (never rewritten or removed), or exceeds the cap and fails `finalize` on every attempt. Prediction: a COMPLETE run on a 600-word plan, written per the template, gets 'body has N words (max 500)' from finalize with N > 600. Fix: write the final idea to a separate file (`idea-final.md`) or after the ANNEX, and keep only its path plus the marked additions in the body."
+    },
+    {
+      "candidate": "C03.9",
+      "verdict": "KEEP",
+      "label": "Judge cannot split off a known part; SPLIT re-adds duplicates",
+      "location": "object/prompts/judge.md:29-30 (also object/ledger.py:730-738, object/ledger.py:903-906)",
+      "angle": "A3",
+      "priority": 2,
+      "cost": 2,
+      "item": "Mechanism: when a candidate joins one known mechanism and one new one, judge.md:29-30 offer only SPLIT, where every part is a new kept item in KEEP shape with no DUP check per part (ledger.py:730-738), or DUP of the whole, which loses the new mechanism. SPLIT needs 2 or more parts (ledger.py:905), and the prompt never says to KEEP the new part alone and file the known one as a detail. The likely result is a duplicate of the known item under a new id. Prediction: given a candidate 'missing timeout (same as a kept item) and wrong counter (new)', a judge following judge.md returns SPLIT with both parts, and `record` creates a new item restating the kept one. Fix: allow `into` entries with `\"verdict\": \"DUP\", \"of\": ...`, or tell the judge to KEEP only the new part and add the known part as a `detail` of the kept id."
+    },
+    {
+      "candidate": "C03.10",
+      "verdict": "KEEP",
+      "label": "Angle-gap prompt only asks to skim, yet its zero proves saturation",
+      "location": "object/prompts/angle-gap.md:11 (also object/prompts/angle-gap.md:26, object/prompts/generator.md:10, object/SKILL.md:16)",
+      "angle": "A3",
+      "priority": 2,
+      "cost": 2,
+      "item": "Mechanism: the angle-gap round's ZERO ITEMS is the step that certifies 'no uncovered region' before the saturation stop (SKILL.md:16, angle-gap.md:26), but angle-gap.md:11 asks only to 'skim' the object, unlike generator.md:10 ('Read it completely'). A shallow pass returns zero more easily. Today the ledger ignores the angle-gap's Read line (K02.2), so the skim counts as proof; once that is fixed, an honest skim's partial Read line would count as unread and block saturation on every run. Prediction: angle-gap generators following the prompt write a Read line well below the total (or claim a full read after skimming). Fix: angle-gap.md: read the object completely, or every part, and give an honest Read line."
+    }
+  ],
+  "details": [
+    {
+      "of": "K02.2",
+      "detail": "another location: object/prompts/angle-gap.md:11 asks the angle-gap generator only to 'skim' the object, so partial-read angle-gap rounds are the normal case and this flaw triggers on ordinary runs, not only on blocked sources."
+    }
+  ],
+  "new_angles": [],
+  "injections": []
+}

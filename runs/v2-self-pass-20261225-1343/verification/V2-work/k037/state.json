@@ -1,0 +1,90 @@
+{
+  "schema": 2,
+  "skill_version": "unknown",
+  "created": "2026-12-25T14:55",
+  "run_dir": "/home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V2-work/k037",
+  "mode": "complete",
+  "regulated": false,
+  "budget": {
+    "max_total_rounds": 12,
+    "max_verifications": 10,
+    "blind_draw": false,
+    "profile": "quick",
+    "max_items_per_round": 10,
+    "max_depth": 2
+  },
+  "counters": {
+    "total_rounds": 0,
+    "verifications_used": 0,
+    "failed_in_a_row": 0,
+    "unread_in_a_row": 0
+  },
+  "phase": 3,
+  "cursor": 0,
+  "investigations": [
+    {
+      "id": "I0",
+      "question": "what did we forget in the plan",
+      "depth": 0,
+      "parent_item": null,
+      "angles": [
+        {
+          "id": "A1",
+          "name": "assumptions",
+          "scope": "a",
+          "origin": "framing",
+          "status": "open",
+          "rounds": 0,
+          "kept": 0,
+          "last_yield": null,
+          "overflow": false,
+          "noisy_streak": 0,
+          "unread_streak": 0,
+          "parts_seen": []
+        },
+        {
+          "id": "A2",
+          "name": "risks",
+          "scope": "b",
+          "origin": "framing",
+          "status": "open",
+          "rounds": 0,
+          "kept": 0,
+          "last_yield": null,
+          "overflow": false,
+          "noisy_streak": 0,
+          "unread_streak": 0,
+          "parts_seen": []
+        },
+        {
+          "id": "A3",
+          "name": "first step",
+          "scope": "c",
+          "origin": "framing",
+          "status": "open",
+          "rounds": 0,
+          "kept": 0,
+          "last_yield": null,
+          "overflow": false,
+          "noisy_streak": 0,
+          "unread_streak": 0,
+          "parts_seen": []
+        }
+      ],
+      "parts": [],
+      "closures": 0,
+      "gap_checked_at": -1,
+      "blind_checked_at": -1,
+      "coverage_estimate": null,
+      "stop": "interrupted (PHASE 1)",
+      "round_limit": 9
+    }
+  ],
+  "items": [],
+  "rounds": [],
+  "failures": [],
+  "resumes": [],
+  "snapshot": [],
+  "injections": [],
+  "sources": []
+}

@@ -1,0 +1,294 @@
+== Scenario A: two rate-limit generator failures, then extend ==
+$ ledger.py init /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend --mode explore --question q --profile quick --angle 'A1n | s1' --angle 'A2n | s2' --angle 'A3n | s3'
+  rc=0
+  {
+    "budget": {
+      "max_total_rounds": 12,
+      "max_verifications": 10,
+      "blind_draw": false,
+      "profile": "quick",
+      "max_items_per_round": 10,
+      "max_depth": 2
+    },
+    "angles": [
+      "A1 A1n",
+      "A2 A2n",
+      "A3 A3n"
+    ],
+    "snapshot_files": 0,
+    "next": {
+      "round": "01",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py fail /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend --role generator --kind rate-limit --note '429 after backoff'
+  rc=0
+  {
+    "recorded": {
+      "role": "generator",
+      "kind": "rate-limit",
+      "note": "429 after backoff",
+      "phase": 1,
+      "at": "2026-12-25T14:55:32",
+      "round": "01",
+      "angle": "A1"
+    },
+    "next": {
+      "round": "02",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py fail /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend --role generator --kind rate-limit --note '429 after backoff'
+  rc=0
+  {
+    "recorded": {
+      "role": "generator",
+      "kind": "rate-limit",
+      "note": "429 after backoff",
+      "phase": 1,
+      "at": "2026-12-25T14:55:32",
+      "round": "02",
+      "angle": "A1"
+    },
+    "next": {
+      "action": "report",
+      "stop": "failed (PHASE 1)"
+    }
+  }
+[after 2 fails] stop=failed (PHASE 1) phase=3 counters={'total_rounds': 2, 'verifications_used': 0, 'failed_in_a_row': 2, 'unread_in_a_row': 0} round_limit=9 angles=[('A1', 'open', 0), ('A2', 'open', 0), ('A3', 'open', 0)]
+$ ledger.py next /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend
+  rc=0
+  {
+    "action": "report",
+    "stop": "failed (PHASE 1)"
+  }
+$ ledger.py extend /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend --rounds 6 --reason 'rate limit over'
+  rc=0
+  {
+    "resume": {
+      "n": 1,
+      "from_round": 2,
+      "rounds": 6,
+      "verifications": 10,
+      "reason": "rate limit over"
+    },
+    "next": {
+      "action": "report",
+      "stop": "failed (PHASE 1)"
+    }
+  }
+[after extend] stop=None phase=1 counters={'total_rounds': 2, 'verifications_used': 0, 'failed_in_a_row': 2, 'unread_in_a_row': 0} round_limit=6 angles=[('A1', 'open', 0), ('A2', 'open', 0), ('A3', 'open', 0)]
+$ ledger.py next /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend
+  rc=0
+  {
+    "action": "report",
+    "stop": "failed (PHASE 1)"
+  }
+$ ledger.py record /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend
+  rc=2
+  
+    stderr: refused: no round is due (next: report)
+[end A] stop=failed (PHASE 1) phase=3 counters={'total_rounds': 2, 'verifications_used': 0, 'failed_in_a_row': 2, 'unread_in_a_row': 0} round_limit=6 angles=[('A1', 'open', 0), ('A2', 'open', 0), ('A3', 'open', 0)]
+
+== Scenario B: two failures, then add-angle ==
+$ ledger.py init /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-addangle --mode explore --question q --profile quick --angle 'A1n | s1' --angle 'A2n | s2' --angle 'A3n | s3'
+  rc=0
+  {
+    "budget": {
+      "max_total_rounds": 12,
+      "max_verifications": 10,
+      "blind_draw": false,
+      "profile": "quick",
+      "max_items_per_round": 10,
+      "max_depth": 2
+    },
+    "angles": [
+      "A1 A1n",
+      "A2 A2n",
+      "A3 A3n"
+    ],
+    "snapshot_files": 0,
+    "next": {
+      "round": "01",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py fail /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-addangle --role generator --kind rate-limit
+  rc=0
+  {
+    "recorded": {
+      "role": "generator",
+      "kind": "rate-limit",
+      "note": "",
+      "phase": 1,
+      "at": "2026-12-25T14:55:32",
+      "round": "01",
+      "angle": "A1"
+    },
+    "next": {
+      "round": "02",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py fail /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-addangle --role judge --kind rate-limit
+  rc=0
+  {
+    "recorded": {
+      "role": "judge",
+      "kind": "rate-limit",
+      "note": "",
+      "phase": 1,
+      "at": "2026-12-25T14:55:32",
+      "round": "02",
+      "angle": "A1"
+    },
+    "next": {
+      "action": "report",
+      "stop": "failed (PHASE 1)"
+    }
+  }
+$ ledger.py next /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-addangle
+  rc=0
+  {
+    "action": "report",
+    "stop": "failed (PHASE 1)"
+  }
+$ ledger.py add-angle /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-addangle 'A4n | s4'
+  rc=0
+  {
+    "added": "A4",
+    "next": {
+      "action": "report",
+      "stop": "failed (PHASE 1)"
+    }
+  }
+[after add-angle] stop=None phase=1 counters={'total_rounds': 2, 'verifications_used': 0, 'failed_in_a_row': 2, 'unread_in_a_row': 0} round_limit=9 angles=[('A1', 'open', 0), ('A2', 'open', 0), ('A3', 'open', 0), ('A4', 'open', 0)]
+$ ledger.py next /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-addangle
+  rc=0
+  {
+    "action": "report",
+    "stop": "failed (PHASE 1)"
+  }
+
+== Scenario C (refutation probe): extend with --angle ==
+$ ledger.py init /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend-angle --mode explore --question q --profile quick --angle 'A1n | s1' --angle 'A2n | s2' --angle 'A3n | s3'
+  rc=0
+  {
+    "budget": {
+      "max_total_rounds": 12,
+      "max_verifications": 10,
+      "blind_draw": false,
+      "profile": "quick",
+      "max_items_per_round": 10,
+      "max_depth": 2
+    },
+    "angles": [
+      "A1 A1n",
+      "A2 A2n",
+      "A3 A3n"
+    ],
+    "snapshot_files": 0,
+    "next": {
+      "round": "01",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py fail /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend-angle --role generator --kind rate-limit
+  rc=0
+  {
+    "recorded": {
+      "role": "generator",
+      "kind": "rate-limit",
+      "note": "",
+      "phase": 1,
+      "at": "2026-12-25T14:55:32",
+      "round": "01",
+      "angle": "A1"
+    },
+    "next": {
+      "round": "02",
+      "investigation": "I0",
+      "depth": 0,
+      "action": "round",
+      "angle": "A1",
+      "angle_name": "A1n",
+      "scope": "s1"
+    }
+  }
+$ ledger.py fail /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend-angle --role generator --kind rate-limit
+  rc=0
+  {
+    "recorded": {
+      "role": "generator",
+      "kind": "rate-limit",
+      "note": "",
+      "phase": 1,
+      "at": "2026-12-25T14:55:32",
+      "round": "02",
+      "angle": "A1"
+    },
+    "next": {
+      "action": "report",
+      "stop": "failed (PHASE 1)"
+    }
+  }
+$ ledger.py next /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend-angle
+  rc=0
+  {
+    "action": "report",
+    "stop": "failed (PHASE 1)"
+  }
+$ ledger.py extend /home/user/exploration-skill/runs/v2-self-pass-20261225-1343/verification/V1-work/runs/K02.5-extend-angle --rounds 6 --angle 'A5n | s5'
+  rc=0
+  {
+    "resume": {
+      "n": 1,
+      "from_round": 2,
+      "rounds": 6,
+      "verifications": 10,
+      "reason": ""
+    },
+    "next": {
+      "action": "report",
+      "stop": "failed (PHASE 1)"
+    }
+  }
+[after extend --angle] stop=None phase=1 counters={'total_rounds': 2, 'verifications_used': 0, 'failed_in_a_row': 2, 'unread_in_a_row': 0} round_limit=6 angles=[('A1', 'open', 0), ('A2', 'open', 0), ('A3', 'open', 0), ('A4', 'open', 0)]
+
+== final states (python3 -I reading each scratch state.json) ==
+K02.5-extend stop: failed (PHASE 1) phase: 3 failed_in_a_row: 2 rounds recorded: ['failed', 'failed']
+K02.5-addangle stop: failed (PHASE 1) phase: 3 failed_in_a_row: 2 rounds recorded: ['failed', 'failed']
+K02.5-extend-angle stop: None phase: 1 failed_in_a_row: 2 rounds recorded: ['failed', 'failed']
+
+== refutation probe: every write of failed_in_a_row in object/ledger.py ==
+326:    if state["counters"]["failed_in_a_row"] >= MAX_FAILED_IN_A_ROW:
+425:                     "failed_in_a_row": 0, "unread_in_a_row": 0},
+839:    state["counters"]["failed_in_a_row"] = 0
+864:    state["counters"]["failed_in_a_row"] = 0
+957:        state["counters"]["failed_in_a_row"] += 1
+(839 and 864 are inside apply_batch/_apply_angles, reached only through record, which refuses when no round is due)
