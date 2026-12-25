@@ -4,7 +4,7 @@ A Claude Code plugin that explores a subject **without ever repeating itself** a
 
 It is **sampling without replacement, with a quality score on every element**:
 
-1. A fresh agent takes an angle nobody took and brings up to 10 ideas nobody had.
+1. A fresh agent takes an angle nobody took and brings a few ideas nobody had.
 2. A checker scores each idea, and a script rejects the weak ones.
 3. Everything drawn, kept or rejected, joins the exclusion list that the next agent receives.
 4. The ideas fill a live grid, one row per angle. After each grid you decide: another one, or the report.
@@ -19,7 +19,7 @@ It is **sampling without replacement, with a quality score on every element**:
 | grounded | A source you can open, or reasoning you can check? |
 | useful | What would you do differently? |
 
-A single "no" rejects the idea. The others get **quality = value (1 to 3) × reliability** (verified 1, probable 0.5, not verified 0.25, refuted 0). Ten ideas per angle is a ceiling, not a quota: empty cells are better than padding.
+A single "no" rejects the idea. The others get **quality = value (1 to 3) × reliability** (verified 1, probable 0.5, not verified 0.25, refuted 0). The number of ideas per angle is a ceiling, not a quota: empty cells are better than padding.
 
 ## When it stops
 
@@ -45,7 +45,15 @@ It needs Python 3.8 or later for the ledger (standard library only). Without a s
 Ask for exhaustive coverage ("toutes les causes de…", "what did we miss in this plan?", "every flaw in this module"), or invoke it explicitly:
 
 ```
-/exclusion-exploration [quick|standard|deep] [explain|explore|complete] <subject>
+/exclusion-exploration [quick | standard | 6x5] [explain | explore | complete] <subject>
+```
+
+No format is required: one sentence is enough. A better start says what you want to find, on what, and what would make an idea useful:
+
+```
+/exclusion-exploration standard Find the security flaws of my app in ./src.
+Useful: anything that lets a user read another customer's data.
+Already known: the missing rate limit.
 ```
 
 There are three modes:
@@ -53,13 +61,17 @@ There are three modes:
 - **EXPLORE**: audit a system, code or field.
 - **COMPLETE**: fill the gaps of your plan without rewriting it.
 
-| Profile | Grid | Agent calls (about) |
-|---|---|---|
-| `quick` | 4 angles | 8–12 |
-| `standard` | 10 angles | 20–30 |
-| `deep` | up to 3 grids of 10 angles without asking | 60–90 |
+| Level | Grid | Agent calls | Tokens (estimate) |
+|---|---|---|---|
+| `quick` | 4 angles x 3 ideas = 12 | 8–12 | about 1 million |
+| `standard` | 10 angles x 3 ideas = 30 | 20–30 | 2 to 3 million |
+| your size, such as `6x5` | 3 to 10 angles x 3 to 10 ideas | 2 per angle, a few more if some are weak | about 0.2 million per angle |
 
-In past runs a call cost about 110,000 tokens, so expect roughly 2 to 3 million tokens for a full grid. A full grid run has not been measured yet.
+If you give no size, Claude proposes one and waits for your answer. The number of angles sets the price; more ideas per angle cost little. No grid run has been timed or measured yet.
+
+## What you get
+
+`report.html`, one page that opens in any browser: the verdict, what to do first, the ideas from best to worst with what each one changes and its proof, then the grid. `report.md` holds the audited text and the full list. While the run goes on, `grid.html` shows the grid filling up.
 
 The earlier method, with angles frozen at the start and mined over several rounds, is still there: ask for an "angle run".
 
@@ -92,6 +104,8 @@ runs/                    the self-improvement runs (v1 on itself, v2 on itself)
 ```
 
 ## Measured so far
+
+The plugin has **not** been evaluated with and without on version 3. The eval cases in `evals/` run both arms (`claude plugin eval .`), but no result has been recorded yet.
 
 - **Checker (version 3)**: ten real defects and ten well-written commonplaces, mixed: 20 of 20 sorted correctly. One small trial, with its limits, in `bench/results/v3-checker/`.
 - **Version 2 (angle run)** against a single plain session on the same subject (`bench/results/v2-self-pass/`): 83 items against 75, with 44 in common, for about 15.6× the tokens. A quick run that stops on budget is not exhaustive, and its report says so.

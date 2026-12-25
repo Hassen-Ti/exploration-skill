@@ -544,6 +544,13 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
                           "leave --angle out")
     if len({n.lower() for n, _ in angles}) != len(angles):
         raise LedgerError("angle names must be distinct")
+    level = args.profile
+    if not angles:
+        if args.rows or args.cells:
+            level = "custom"
+        elif level not in grid.LEVELS:
+            raise LedgerError("a grid is quick (4 x 3), standard (10 x 3) or the size you "
+                              "give with --rows and --cells; deep belongs to an angle run")
     for sub in ("object", "rounds", "verification", "evidence"):
         os.makedirs(_path(run_dir, sub), exist_ok=True)
 
@@ -575,7 +582,7 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
         budget["max_verifications"] = args.max_verifications
     if args.no_blind:
         budget["blind_draw"] = False
-    budget.update(profile=args.profile, max_items_per_round=MAX_ITEMS_PER_ROUND,
+    budget.update(profile=level, max_items_per_round=MAX_ITEMS_PER_ROUND,
                   max_depth=MAX_DEPTH)
 
     root = _new_investigation("I0", args.question, 0, None,
@@ -618,10 +625,10 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
               + (1 if budget["blind_draw"] else 0))
     warning = None
     if not angles:
-        rows, grids = grid.PROFILE_GRID[args.profile]
+        rows, cells = grid.LEVELS.get(level, grid.LEVELS["standard"])
         state["grid"] = {
-            "rows": args.rows or rows, "cells": args.cells or grid.CELLS,
-            "planned": args.grids or grids, "grids": [], "draws": [], "asked_at": 0,
+            "rows": args.rows or rows, "cells": args.cells or cells,
+            "planned": args.grids or 1, "grids": [], "draws": [], "asked_at": 0,
             "wanted": [w.strip() for w in args.want_angle if w.strip()],
             "files_read": [], "now": None}
         grid.open_grid(state)
@@ -731,7 +738,7 @@ def _render_framing(state: Dict[str, Any], args: argparse.Namespace) -> str:
         f"- Question: {args.question}",
         f"- Mode: {args.mode.upper()}"
         + (f" (decisive signal: {args.mode_signal})" if args.mode_signal else ""),
-        f"- Profile: {args.profile} — budget {state['budget']}",
+        f"- Profile: {state['budget']['profile']} — budget {state['budget']}",
         f"- Presence: {args.presence}",
         f"- Regulated topic: {'yes' if args.regulated else 'no'}",
         f"- Skill version: {state['skill_version']}",
@@ -1184,7 +1191,7 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
     solid = sum(1 for item in kept if grid.valid(item))
     if angle_id:
         angle = _angle(inv, angle_id)
-        filled = solid >= grid.MIN_SOLID and not same_as
+        filled = solid >= grid.min_solid(state) and not same_as
         angle.update(grid=len(state["grid"]["grids"]), rounds=1, kept=len(kept),
                      last_yield=len(kept), status="filled" if filled else "weak")
     if state["grid"]["wanted"] and due.get("angle") == state["grid"]["wanted"][0]:
@@ -2476,6 +2483,10 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
         state["counters"]["finalize_failures"] = attempts + 1
     save(args.run_dir, state)
     _atomic_write(_path(args.run_dir, "annex.md"), render_annex(state))
+    page = None
+    if state.get("grid") and (not problems or forced):
+        page = _path(args.run_dir, "report.html")
+        _atomic_write(page, grid.render_html(state, body))
     status_data = summary(state)
     status_data["forced"] = forced
     _atomic_write(_path(args.run_dir, "status.json"),
@@ -2485,7 +2496,7 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
     return {"ok": not problems or forced, "forced": forced, "problems": problems,
             "downgraded": downgraded, "evidence_not_rechecked": not_rechecked,
             "snapshot_changed": state["snapshot_changed"],
-            "body_words": words(body), "report": report_path}
+            "body_words": words(body), "report": report_path, "page": page}
 
 
 # ---------------------------------------------------------------------------

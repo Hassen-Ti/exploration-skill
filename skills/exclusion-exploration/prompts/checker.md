@@ -46,6 +46,8 @@ Try to refute the idea first, then give one `status`:
 
 ## Output
 
+Write `label`, `change`, `reason` and `item` in the language of the question in `framing.md`: they are shown to the user as they are.
+
 Write `RUN_DIR/rounds/r<ROUND>-verdicts.json`: plain JSON, UTF-8, one check per idea.
 
 ```json

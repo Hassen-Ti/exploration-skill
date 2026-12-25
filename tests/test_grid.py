@@ -16,7 +16,7 @@ YES = {"precise": True, "new": True, "specific": True, "grounded": True, "useful
 
 
 class GridFixture(unittest.TestCase):
-    init_args = ("--rows", "4")
+    init_args = ("--rows", "4", "--cells", "10")
     with_object = True
 
     def setUp(self):
@@ -268,7 +268,7 @@ class TestStop(GridFixture):
 
 
 class TestHeadless(GridFixture):
-    init_args = ("--rows", "3", "--grids", "2", "--presence", "headless")
+    init_args = ("--rows", "3", "--cells", "10", "--grids", "2", "--presence", "headless")
 
     def test_planned_grids_run_then_end_without_asking(self):
         for _ in range(3):
@@ -280,7 +280,7 @@ class TestHeadless(GridFixture):
 
 
 class TestEstimate(GridFixture):
-    init_args = ("--rows", "10")
+    init_args = ("--rows", "10", "--cells", "10")
 
     def test_removal_estimate_is_a_floor(self):
         self.assertIn("not measured", grid.remaining(self.state()))
@@ -322,14 +322,42 @@ class TestPageAndReport(GridFixture):
             code, data, _ = run("finalize", self.run_dir)
             self.assertEqual(data["ok"], ok, data["problems"])
         self.assertNotIn('http-equiv="refresh"', self.read("grid.html"))
+        page = self.read("report.html")
+        shown = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))["report"]
+        self.assertEqual((shown["verdict"], len(shown["ideas"])),
+                         ("More to find. leads.", 12))
+        self.assertIn("more to find", shown["notice"])
+        self.assertTrue(shown["ideas"][0]["proof"].startswith("object/app/a.py:2"))
         data = self.ok("extend", self.run_dir)
         self.assertEqual((data["grid"], data["next"]["action"]), (2, "draw"))
         self.assertTrue(os.path.exists(os.path.join(self.run_dir, "report-1.md")))
 
 
+class TestLevels(GridFixture):
+    init_args = ("--profile", "quick")
+
+    def size(self, *extra):
+        path = os.path.join(self.tmp.name, "r" + "".join(extra))
+        code, _, err = run("init", path, "--mode", "explore", "--question", "Q", *extra)
+        if code:
+            return err
+        state = ledger.load(path)
+        return (state["grid"]["rows"], state["grid"]["cells"], state["budget"]["profile"])
+
+    def test_three_levels(self):
+        self.assertEqual(self.size("--profile", "quick"), (4, 3, "quick"))
+        self.assertEqual(self.size(), (10, 3, "standard"))
+        self.assertEqual(self.size("--rows", "6", "--cells", "5"), (6, 5, "custom"))
+        self.assertIn("angle run", self.size("--profile", "deep"))
+
+    def test_a_short_row_needs_two_valid_ideas(self):
+        self.assertEqual(self.draw(2)["row"], "filled")
+        self.assertEqual(self.draw(1)["row"], "weak")
+
+
 class TestQuestionOnly(GridFixture):
     with_object = False
-    init_args = ("--rows", "3")
+    init_args = ("--rows", "3", "--cells", "10")
 
     def test_a_question_without_files_can_saturate(self):
         for _ in range(4):

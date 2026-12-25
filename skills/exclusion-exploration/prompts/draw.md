@@ -34,9 +34,11 @@ Its type depends on the question: a flaw, a cause, a risk, a gap, an option, a h
 
 "Secure the data" fails: true of anything, changes nothing. "Invoice numbers restart at 1 when the process restarts, so two invoices can share a number" passes.
 
-**`MAX_ITEMS` is a ceiling, not a target.** Four strong ideas beat ten padded ones: weak ones score zero and stay in the list as rejected. Do not stop at the first obvious ones either: the obvious ideas are what everyone finds. If you find no untaken angle that holds a valid idea, zero is the honest answer.
+**`MAX_ITEMS` is a ceiling, not a target.** Four strong ideas beat ten padded ones: weak ones score zero and stay in the list as rejected. When you hold more than `MAX_ITEMS`, keep the strongest. Do not stop at the first obvious ones either: the obvious ideas are what everyone finds. If you find no untaken angle that holds a valid idea, zero is the honest answer.
 
 ## Output
+
+Write the titles and the ideas in the language of the question in `framing.md`; keep quotes verbatim and the field names in English.
 
 Write `RUN_DIR/rounds/r<ROUND>-candidates.md` in exactly this format:
 

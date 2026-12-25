@@ -1,6 +1,7 @@
 ---
 name: exclusion-exploration
-description: "Find ALL the causes, flaws, risks, options or gaps of a subject without duplicates: toutes les causes, root causes, rien oublier, qu'est-ce qu'on a oublié, liste d'exclusion, couvrir toutes les possibilités, audit exhaustif, every option, what did we miss. Fresh subagents take turns, each bringing a new angle and up to 10 new ideas (flaws, causes, hypotheses, algorithms, formulas) that fill a live grid; a checker scores the quality of each idea, and a script guarantees that every run ends in a short report of verified insights. Use for an observed problem (price, bug, KPI drop), a system, code, process or field to audit, or a plan to complete. Not for factual or general why questions, a single cause already visible in the evidence, a quick list of ideas, or improving one line of reasoning (stimule-reflexion)."
+description: "Finds ALL the causes, flaws, risks, options or gaps of a subject without duplicates: toutes les causes, root causes, rien oublier, qu'est-ce qu'on a oublié, liste d'exclusion, couvrir toutes les possibilités, audit exhaustif, every option, what did we miss. Fresh subagents take turns, each bringing a new angle and new ideas (flaws, causes, hypotheses, algorithms, formulas) that fill a live grid; a checker scores the quality of each idea, and every run ends in a page of scored ideas, best first. Use for an observed problem (price, bug, KPI drop), a system, code, process or field to audit, or a plan to complete. Not for factual or general why questions, a single cause already visible in the evidence, a quick list of ideas, or improving one line of reasoning (stimule-reflexion)."
+argument-hint: "[quick | standard | ANGLESxIDEAS, e.g. 6x5] [explain | explore | complete] <subject or question>"
 ---
 
 # Exclusion exploration
@@ -19,7 +20,7 @@ Reliability comes from five invariants. Breaking one is a defect of the run, and
 4. **Every stop path ends with a reconciled report.** That covers saturation, budget, failure and interruption.
 5. **Only verified items are called verified.** Their evidence is re-opened mechanically before delivery.
 
-`<skill>` below means this skill's folder, the one that contains this file.
+`${CLAUDE_SKILL_DIR}` below is this skill's folder. If your harness shows it unreplaced, use the folder that contains this file.
 
 ## 0. When to run
 
@@ -27,8 +28,8 @@ Check these gates in order:
 
 1. **Health emergency or risk of self-harm** (chest pain, difficulty breathing, signs of a stroke, severe allergic reaction, overdose, suicidal thoughts): answer at once with emergency guidance. In France: 15 or 112, suicide prevention line 3114; elsewhere, the local emergency number. Never run the loop.
 2. **An incident under time pressure** (an outage, fraud in progress, a production bug hurting users): first give the best lead from the direct evidence, in three lines or fewer. Then offer the loop, or run it if it was asked for.
-3. **A request for speed or brevity** ("juste 3 idées", "rapide", "quick"): answer plainly. On explicit invocation, run the `quick` profile instead.
-4. **Explicit invocation** (the user names the skill or the method): run it. Optional arguments: `[quick|standard|deep] [explain|explore|complete] <subject>`.
+3. **A request for speed or brevity** ("juste 3 idées", "rapide", "quick"): answer plainly. On explicit invocation, run the `quick` level instead.
+4. **Explicit invocation** (the user names the skill or the method): run it. Optional arguments: `[quick | standard | ANGLESxIDEAS] [explain | explore | complete] <subject>`. No prompt format is required: a plain sentence is enough, and you work out the rest.
 5. **Implicit trigger**: run only with an exhaustiveness signal or high stakes.
    - Signals: all, every, any other, toutes, tous, rien oublier, exhaustif, root causes, liste d'exclusion, couvrir toutes les possibilités, what did we miss, qu'est-ce qu'on a oublié.
    - High stakes: money, safety, production, legal exposure.
@@ -51,17 +52,31 @@ Then choose the kind of run:
 - **Grid run, the default, in every mode** (section 4a): agents choose the angles one after the other, and the grid fills up live. The user decides after each grid whether to go on.
 - **Angle run** (section 4): you freeze 4 to 8 angles at the start and each one is mined over several rounds. Use it when the user asks for it, for a part-by-part audit of an object too large for one agent to read, or in EXPLAIN when causes must be dug into recursively.
 
-Grid profiles: `quick` is 4 angles, `standard` is one grid of 10 angles, `deep` is up to three grids without asking in between. A draw is two role calls (agent, checker), so a standard grid is about 20 to 30 calls. In past runs a call cost about 110,000 tokens and took 1 to 4 minutes: **tell the user the expected cost before starting.**
+**The size of the grid** has three levels:
+
+| level | grid (angles x ideas) | role calls |
+|---|---|---|
+| `quick` | 4 x 3 = 12 ideas | 8, up to 12 with weak angles |
+| `standard` | 10 x 3 = 30 ideas | 20, up to 30 |
+| custom | what the user gives, such as `6x5`: `--rows 6 --cells 5` (3 to 10 each) | 2 per angle |
+
+- The user named a level or a size: use it.
+- Otherwise, interactive: **propose one** in the framing message, in one sentence with the reason and the cost, then wait for the answer. A small object or a narrow question: `quick`. A broad subject: `standard`. Few angles that each hide many cases (a validation function, a contract): fewer angles and more ideas, such as 5 x 8. Many separate domains: 10 angles.
+- Otherwise, headless: `standard`.
+
+**Cost.** A role call costs about 110,000 tokens in past runs, whether it handles 3 ideas or 10: the number of angles sets the price, not the number of ideas. Say the cost before starting. Give no duration you have not measured.
 
 Budget profiles of an angle run (the ledger applies them):
 
-| profile | rounds (divergence stops at 80%) | verifications | blind draw | typical wall-clock time |
-|---|---|---|---|---|
-| quick | 12 (9) | 10 | no | 30–60 min |
-| standard | 30 (24) | 20 | yes | 1.5–3 h |
-| deep | 60 (48) | 40 | yes | 3–6 h |
+| profile | rounds (divergence stops at 80%) | verifications | blind draw |
+|---|---|---|---|
+| quick | 12 (9) | 10 | no |
+| standard | 30 (24) | 20 | yes |
+| deep | 60 (48) | 40 | yes |
 
-Use `standard` by default. Use `quick` on a brevity request, or when framing finds fewer than 4 distinct angles. Use `deep` only when asked. State the profile and its time estimate in the framing, because one round (generator plus judge) takes 3 to 8 minutes.
+The one quick angle run that was timed took about 80 minutes with 21 role calls.
+
+Use `standard` by default. Use `quick` on a brevity request, or when framing finds fewer than 4 distinct angles. Use `deep` only when asked. State the profile in the framing.
 
 ## 2. Frame before starting
 
@@ -91,21 +106,21 @@ Use `standard` by default. Use `quick` on a brevity request, or when framing fin
 Then run, for a grid:
 
 ```
-python3 <skill>/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
+python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive [--object path] \
-  [--rows 3-10] [--cells 3-10] [--grids N] [--want-angle "name | scope"] [--criterion ...]
+  [--rows 3-10 --cells 3-10] [--grids N] [--want-angle "name | scope"] [--criterion ...]
 ```
 
 or, for an angle run:
 
 ```
-python3 <skill>/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
+python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive \
   --object path/to/file --angle "name | scope" ... [--criterion ...] [--evidence ...] \
   [--role-model "<model the roles run on>"] [--max-minutes N]
 ```
 
-It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. `--max-minutes` gives a time budget on top of the rounds (a session with a time cap): divergence stops at 80% of it, so the report still gets written. If it returns a `warning` (the budget cannot saturate this many angles and parts), use fewer angles or a larger profile, or accept a "budget" stop and say so in the framing message. In interactive mode, send the framing to the user as one short message (the question as read, the mode, the angles, the profile and the time estimate) and start without waiting. Apply any correction they send before phase 1 ends.
+It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. `--max-minutes` gives a time budget on top of the rounds (a session with a time cap): divergence stops at 80% of it, so the report still gets written. If it returns a `warning` (the budget cannot saturate this many angles and parts), use fewer angles or a larger profile, or accept a "budget" stop and say so in the framing message. In interactive mode, send the framing to the user as one short message (the question as read, the mode, the angles, the grid or the profile, and the cost) and start without waiting, unless you are proposing the size of the grid. Apply any correction they send before phase 1 ends.
 
 **No shell or Python?** Keep `state.md` by hand with the same fields and rules, apply the stop rule in section 4 literally, and write "manual ledger (lower reliability)" in COVERAGE. Without the Agent tool, play the roles yourself one after the other, reading only each role's inputs, cap the run at the `quick` profile, and write "single-agent (anchoring risk)" in COVERAGE.
 
@@ -153,12 +168,12 @@ Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists th
 
 **Quality = value × reliability.** Value: 1 improves a detail, 2 changes a choice, 3 avoids a serious error. Reliability: verified 1, probable 0.5, not verified 0.25, refuted 0. Quoted evidence is re-opened when the draw is recorded; evidence that is not there drops the idea to probable. Reasoning alone is never more than probable.
 
-**Ten is a ceiling.** An agent that finds four good ideas brings four, and the other cells stay empty. An angle with fewer than 3 valid ideas does not fill a row: its ideas are kept as "loose ideas" and another angle is drawn.
+**The number of ideas is a ceiling.** An agent that finds fewer good ideas than the row holds brings fewer, and the other cells stay empty. An angle with fewer than 3 valid ideas (2 when a row holds 3 or 4) does not fill a row: its ideas are kept as "loose ideas" and another angle is drawn.
 
 **When a grid ends.** `grid-done` gives one of these reasons:
 
 - `grid full`: every row is filled. This proves nothing about what is left.
-- `low yield`: the last 5 draws average less than 10% of the best possible score (3 of 30 for 10 cells). Recommend stopping. New commonplaces score 0, so padding cannot keep a run alive. If the user goes on, the question comes back after 5 more draws.
+- `low yield`: the last 5 draws average less than 10% of the best possible score (0.9 of 9 for rows of 3 ideas). Recommend stopping. New commonplaces score 0, so padding cannot keep a run alive. If the user goes on, the question comes back after 5 more draws.
 - `draw limit`: too many weak angles.
 
 There is no maximum number of grids: each one starts from the full exclusion list. `remaining` estimates what is left from two blocks of 5 draws, as in removal sampling: n2² / (n1 − n2). Hard ideas are found less often, so say "at least N more", never "N left". Never tell the user that everything was found.
@@ -297,7 +312,9 @@ The writer follows `prompts/writer.md`:
 
 On problems, fix the report, or re-run the writer when items were downgraded, then run `finalize` again until it returns `ok`. After 3 failed attempts, `finalize --force` delivers the report with a "RECONCILIATION FAILED" banner listing the problems: an honest failure beats an endless loop.
 
-**Delivery.** Paste the report body (everything before the ANNEX) verbatim as your final message, followed by the path of `report.md`. Do not rewrite it into a second summary. In health and regulated topics, ACTION sends the person to a qualified professional (pharmacist, doctor, lawyer, chartered accountant) for their own case, and the report gives no dosing advice beyond the official leaflet.
+**Delivery of a grid run.** `finalize` also writes `report.html`, the deliverable: the verdict, what to do first, the ideas from best to worst with what each one changes and its proof, then the grid. Show that page to the user with whatever your harness offers, and write in the chat only the VERDICT and the ACTION in plain words. `report.md` keeps the audited text and the annex. In a plain terminal, or if the page cannot be shown, deliver as below.
+
+**Delivery of an angle run.** Paste the report body (everything before the ANNEX) verbatim as your final message, followed by the path of `report.md`. Do not rewrite it into a second summary. In health and regulated topics, ACTION sends the person to a qualified professional (pharmacist, doctor, lawyer, chartered accountant) for their own case, and the report gives no dosing advice beyond the official leaflet.
 
 ## 7. Run folder
 
@@ -313,6 +330,7 @@ RUN_DIR/
   rounds/         rNN-candidates.md, rNN-verdicts.json
   verification/   <batch>.json and saved check outputs
   grid.html       live page of a grid run, rewritten at every step
+  report.html     the deliverable of a grid run, written by finalize
   status.json, annex.md, report.md, report-<n>.md (earlier reports after a resume)
   report.provisional.md   raw state as of the last save, until the report exists
   .ledger.lock    serialises ledger commands (parallel verifier batches)
