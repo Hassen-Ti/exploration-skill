@@ -35,7 +35,7 @@ TEXT = {
            "Checker": "Checker", "checks": "checks the ideas: {a}",
            "wait": "The grid waits for your go-ahead.",
            "budget": "There is probably more to find.",
-           "incomplete": "Incomplete: something could not be read.",
+           "incomplete": "A source could not be read: something may be missing.",
            "failed": "Incomplete: the run failed before the end.",
            "interrupted": "Incomplete: the run was interrupted."},
     "fr": {"sum": "Grille {g} : {n} idées, dont {v} vérifiées", "angle": "Angle", "grid": "Grille",
@@ -50,7 +50,7 @@ TEXT = {
            "Checker": "Contrôle", "checks": "contrôle les idées : {a}",
            "wait": "La grille attend ton accord.",
            "budget": "Il en reste probablement à trouver.",
-           "incomplete": "Incomplet : une source n’a pas pu être lue.",
+           "incomplete": "Une source n’a pas pu être lue : il peut manquer des idées.",
            "failed": "Incomplet : l’exploration a échoué avant la fin.",
            "interrupted": "Incomplet : l’exploration a été interrompue."},
 }
@@ -85,7 +85,7 @@ def heatmap(state: Dict[str, Any]) -> Dict[str, Any]:
             else:
                 loose += cells
         grids.append({"rows": rows, "loose": loose})
-    return {"question": state["investigations"][0]["question"], "frame": grid.FRAME, "grids": grids, "now": state["grid"].get("now"),
+    return {"question": state.get("title") or state["investigations"][0]["question"], "frame": grid.FRAME, "grids": grids, "now": state["grid"].get("now"),
             "agent": len(state["grid"]["draws"]) + 1,
             "lang": language if language in TEXT else "en", "text": TEXT.get(language, TEXT["en"])}
 
@@ -134,10 +134,10 @@ h1{font-weight:300;font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0;max-
 h2{font-size:18px;line-height:1.3;margin:0 0 10px;color:var(--sky)}
 p{margin:0}
 .lead{color:var(--soft);max-width:64ch;margin-top:10px}
-.cols{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:start;margin-top:28px}
+.cols{display:grid;grid-template-columns:minmax(0,490px) minmax(0,1fr);gap:clamp(24px,5vw,56px);align-items:start;margin-top:28px}
 #sum{font-weight:600;margin-bottom:12px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),26px);gap:4px;align-items:center;margin-bottom:4px}
-.row b{font-weight:400;font-size:14px;line-height:1.15;padding-inline-end:8px}.row .q{color:#7f9db8}
+.row b{font-weight:400;font-size:14px;line-height:1.3;padding-inline-end:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .q{color:#7f9db8}
 .c{width:26px;height:26px;border-radius:5px;display:block;border:0;padding:0}
 button{cursor:pointer;color:#fff;font:inherit}
 .x{background:#12304d}.bl{background:#12304d;box-shadow:inset 0 0 0 2px #46688a}
@@ -190,7 +190,7 @@ $('side').replaceChildren(box)};
 const draw=(v,first)=>{const g=d.grids[v],last=v===d.grids.length-1,n=ideas(g);
 $('sum').textContent=fill(T.sum,{g:v+1,n:n.length,v:n.filter(c=>c.kind==='v3').length});
 const m=$('map');m.replaceChildren();const seen=new Set();
-const row=(name,cells,o={})=>{const r=el('div','row');r.append(el('b',o.q?'q':'',name));
+const row=(name,cells,o={})=>{const r=el('div','row');const nm=el('b',o.q?'q':'',name);nm.title=name;r.append(nm);
 for(let j=0;j<d.frame;j++){const c=cells[j];
 if(c){const b=el('button','c '+c.kind);b.type='button';b.title=c.title;b.setAttribute('aria-label',`${c.title}. ${T[c.kind]}`);b.setAttribute('aria-pressed','false');
 b.onclick=()=>{open(c,b);if(R&&innerWidth<=760)$('side').scrollIntoView({block:'nearest'})};seen.add(c.kind);r.append(b);if(first&&c.id===first)open(c,b)}

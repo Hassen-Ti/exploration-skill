@@ -1,15 +1,82 @@
 # exclusion-exploration
 
-A Claude Code plugin that explores a subject **without ever repeating itself** and keeps only the ideas that are worth something: flaws in your software, causes of a problem, gaps in a plan, hypotheses, algorithms, formulas.
+**A Claude Code plugin that keeps finding new ideas on a subject, never repeats one, and throws away the commonplaces.**
 
-It is **sampling without replacement, with a quality score on every element**:
+![The final page: a 10 by 10 calendar heatmap, one row per angle and one square per idea, with the selected idea beside it](assets/report.png)
 
-1. A fresh agent takes an angle nobody took and brings a few ideas nobody had.
-2. A checker scores each idea, and a script rejects the weak ones.
-3. Everything drawn, kept or rejected, joins the exclusion list that the next agent receives.
-4. The ideas fill a live grid, one row per angle. After each grid you decide: another one, or the report.
+*A real `quick` run, translated from French. One row is an angle, one square is an idea, and a lighter square is better proven. Select a square to read the idea.*
+
+## Why
+
+Ask Claude for "all the ideas" and you get a long list, with commonplaces in it. Ask a second session and you mostly get the same list. This plugin draws ideas like balls from a bag, **without putting them back**: each new agent receives the list of everything already found and must bring something else, from an angle nobody took.
+
+```mermaid
+flowchart LR
+    Q([Your question]) --> A[A fresh agent<br/>takes a new angle]
+    A --> C[A checker scores<br/>each idea]
+    C -->|kept| G[(Live grid)]
+    C -->|kept or rejected| X[(Exclusion list)]
+    X --> A
+    G --> R([report.html])
+```
+
+## Is it worth it?
+
+Measured with and without the plugin, at the `quick` level, scored by judges who did not know the source:
+
+| | With the plugin | Plain Claude session |
+|---|---|---|
+| **Open question** (an AI agent harness for invoicing) | | |
+| ideas that pass the check | **12 of 12** | 19–20 of 31, 19–20 of 34 |
+| ideas found nowhere else | **9** | 3 to 5 |
+| time and price | 10 min, $4.48 | **3 min, $1.57–1.80** |
+| **Short code file** (13 planted defects) | | |
+| defects found | 11 | 10 |
+| time and price | 6 min, $2.61 | **1 min, $0.27** |
+
+- **Use it** for open or broad subjects, when missing something is expensive and the obvious ideas are not enough.
+- **Do not use it** on a short file or a quick question: a plain session does nearly as well, ten times cheaper.
+
+This is one run per subject, judged by the same model, on a criterion the plugin itself uses. Raw lists, every score and all the limits: [`bench/results/v3-with-without`](bench/results/v3-with-without/README.md).
+
+## Install
+
+```
+/plugin marketplace add Hassen-Ti/exploration-skill
+/plugin install exclusion-exploration@exploration-skill
+```
+
+It needs Python 3.8 or later, standard library only.
+
+## Use
+
+One sentence is enough:
+
+```
+/exclusion-exploration quick Find the security flaws of my app in ./src.
+```
+
+A better start also says what would make an idea useful, and what you already know:
+
+```
+/exclusion-exploration standard Find the security flaws of my app in ./src.
+Useful: anything that lets a user read another customer's data.
+Already known: the missing rate limit.
+```
+
+It also starts by itself when you ask for exhaustive coverage: "every cause of…", "what did we miss in this plan?", "toutes les failles de…".
+
+| Level | Ideas, at most | Agent calls | Time and price |
+|---|---|---|---|
+| `quick` | 12 (4 angles x 3) | 8–12 | 6–10 min, $2.60–4.50 (two runs) |
+| `standard` (default) | 100 (10 angles x 10) | 20–30 | not measured |
+| your size, such as `6x5` | 9 to 100 | 2 per angle, or a few more | not measured |
+
+Prices are API list prices. If you give no size, Claude proposes one and waits for your answer. The page is in English or French.
 
 ## What counts as an idea
+
+A flaw, a cause, a risk, a gap, a hypothesis, an algorithm, a formula. One "no" below rejects it:
 
 | criterion | question |
 |---|---|
@@ -19,103 +86,49 @@ It is **sampling without replacement, with a quality score on every element**:
 | grounded | A source you can open, or reasoning you can check? |
 | useful | What would you do differently? |
 
-A single "no" rejects the idea. The others get **quality = value (1 to 3) × reliability** (verified 1, probable 0.5, not verified 0.25, refuted 0). The number of ideas per angle is a ceiling, not a quota: empty cells are better than padding.
+The others get a score, **value (1 to 3) x reliability**: verified 1, probable 0.5, not verified 0.25, refuted 0. The number of ideas per angle is a ceiling: an empty square is better than padding.
 
 ## When it stops
 
-The plugin recommends stopping when the last 5 agents average under 10% of the best possible score. It also estimates what is left to find ("at least N more"). It never claims to have found everything, because nobody can prove that.
-
-## Install
-
-```
-/plugin install exclusion-exploration --marketplace Hassen-Ti/exploration-skill
-```
-
-Or add the marketplace first, then install:
-
-```
-/plugin marketplace add Hassen-Ti/exploration-skill
-/plugin install exclusion-exploration@exploration-skill
-```
-
-It needs Python 3.8 or later for the ledger (standard library only). Without a shell, the skill falls back to a manual ledger and says so in the report.
-
-## Use
-
-Ask for exhaustive coverage ("toutes les causes de…", "what did we miss in this plan?", "every flaw in this module"), or invoke it explicitly:
-
-```
-/exclusion-exploration [quick | standard | 6x5] [explain | explore | complete] <subject>
-```
-
-No format is required: one sentence is enough. A better start says what you want to find, on what, and what would make an idea useful:
-
-```
-/exclusion-exploration standard Find the security flaws of my app in ./src.
-Useful: anything that lets a user read another customer's data.
-Already known: the missing rate limit.
-```
-
-There are three modes:
-- **EXPLAIN**: find the causes of an observed effect.
-- **EXPLORE**: audit a system, code or field.
-- **COMPLETE**: fill the gaps of your plan without rewriting it.
-
-The grid is always 10 x 10. The level sets how much of it is filled:
-
-| Level | Filled | Agent calls | Tokens (estimate) |
-|---|---|---|---|
-| `quick` | 4 angles x 3 ideas = 12 | 8–12 | about 1 million |
-| `standard` (default) | 10 angles x 10 ideas = 100, the whole grid | 20–30 | 2 to 3 million |
-| your size, such as `6x5` or `10x3` | 3 to 10 angles x 3 to 10 ideas | 2 per angle, a few more if some are weak | about 0.2 million per angle |
-
-If you give no size, Claude proposes one and waits for your answer. The number of angles sets the price; more ideas per angle cost little. No grid run has been timed or measured yet.
+After each grid, you choose: another one, or the report. The plugin recommends stopping when the last 5 agents average under 10% of the best possible score. It never claims to have found everything, because nobody can prove that.
 
 ## What you get
 
-`report.html`, one page that opens in any browser and is understood at a glance: a calendar heatmap, with a two-line verdict above it. One cell is one idea; select it to read it beside the heatmap: a title (60 characters), why (160), what to do (90) and the proof. `report.md` holds the audited text and the full list. While the run goes on, `grid.html` shows the grid filling up.
-
-The earlier method, with angles frozen at the start and mined over several rounds, is still there: ask for an "angle run".
-
-## How it stays reliable
-
-In both kinds of run, the state lives on disk, role outputs are validated, quoted evidence is re-opened by the script, and every stop path ends with a report that says how complete it is. The table describes angle runs in detail; `SKILL.md`, section 4a, describes grid runs.
-
-| Guarantee | Mechanism |
+| File | Content |
 |---|---|
-| Exhaustive | An angle closes only after a round that read everything it was given and brought nothing new, on every part of the object. Saturation also needs a judged angle-gap round and a blind draw, which estimates the share of the space already covered. A run that could not read a source, or ran out of budget, says so in the first words of its VERDICT (`[incomplete]`, `[budget]`) instead of passing for complete. |
-| No duplicates | Every kept item has an id, a ≤12-word label and a location. Judges dedup within and across rounds, `SPLIT` compound items, and record other locations of a known item as details. |
-| Always ends with a report | The ledger counts every generator call (and minutes, with `--max-minutes`). Divergence stops at 80% of the budget. Failures are classified and retried with backoff. `report.provisional.md` exists from the first round; after 3 failed reconciliations, `finalize --force` delivers the report with a banner listing what is wrong. |
-| Same reliability across runs | Fixed role prompts in `prompts/`, a deterministic scheduler, judge verdicts as validated JSON, and an object snapshot. |
-| Verified insights | Refutation is attempted first, and statuses are strict. `finalize` re-opens every file locator and re-runs every absence search, downgrades any item whose evidence is gone or uncheckable, and says which evidence (web pages, queries) it could not re-check. |
-| Short report | The body is at most 450 words. One line per item goes in an annex generated by the ledger. |
+| `report.html` | the page above: the heatmap, and for each idea why, what to do and the proof |
+| `report.md` | the audited text and the full list |
+| `grid.html` | the grid filling up while the agents work |
 
-## Layout
+<details>
+<summary><b>How it stays reliable</b></summary>
+
+- The state lives on disk, and a script applies the rules: the checker answers yes or no, the script keeps, scores and stops.
+- The script re-opens every quoted line of a file before delivery, and downgrades an idea whose proof is gone.
+- A source that could not be read is named in the report, which then never passes for complete.
+- Every way of stopping, budget and failure included, ends with a report.
+- 150 tests: `python3 -m unittest discover -s tests`
+
+An earlier method, with angles frozen at the start and mined over several rounds, is still there: ask for an "angle run". `SKILL.md` describes both.
+
+</details>
+
+<details>
+<summary><b>Repository layout</b></summary>
 
 ```
-.claude-plugin/          plugin.json, marketplace.json, icon.png
+.claude-plugin/     plugin.json, marketplace.json, icon.png
 skills/exclusion-exploration/
-  SKILL.md               the procedure
-  prompts/               draw, checker (grid); generator, angle-gap, judge (angle run); verifier, writer
-  scripts/ledger.py      the state machine
-  scripts/grid.py        grid runs: score and stop rule
-  scripts/page.py        the heatmap: live page and final page
-tests/                   python3 -m unittest discover -s tests
-bench/                   with vs without the skill: protocol, prompts, results
-evals/                   claude plugin eval cases (gates and an end-to-end quick run)
-runs/                    the self-improvement runs (v1 on itself, v2 on itself)
+  SKILL.md          the procedure
+  prompts/          one file per role
+  scripts/          ledger.py (state), grid.py (score, stop rule), page.py (heatmap)
+tests/              unit tests
+evals/              claude plugin eval cases
+bench/              measurements: protocol, prompts, results
+runs/               the runs of the plugin on itself that led to version 2
 ```
 
-## Measured so far
-
-The plugin has **not** been evaluated with and without on version 3. The eval cases in `evals/` run both arms (`claude plugin eval .`), but no result has been recorded yet.
-
-- **Checker (version 3)**: ten real defects and ten well-written commonplaces, mixed: 20 of 20 sorted correctly. One small trial, with its limits, in `bench/results/v3-checker/`.
-- **Version 2 (angle run)** against a single plain session on the same subject (`bench/results/v2-self-pass/`): 83 items against 75, with 44 in common, for about 15.6× the tokens. A quick run that stops on budget is not exhaustive, and its report says so.
-
-## How v2 was made
-
-Version 2 came out of running v1 on itself: 10 rounds and 94 kept flaws, of which 15 were verified. The log, verdicts, verifications and report are in `runs/exclusion-self-improvement-20261218/`. `TRACEABILITY.md` maps each finding to v2, honestly: two independent checkers found 41 of 94 fully addressed, 51 partly. Version 2.1 then fixed the worst partial rows, and the defects that v2 found in itself (`runs/v2-self-pass-20261225-1343/`), each with a test written to fail first.
+</details>
 
 ## License
 

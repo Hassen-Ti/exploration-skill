@@ -64,7 +64,7 @@ Then choose the kind of run:
 - Otherwise, interactive: **propose one** in the framing message, in one sentence with the reason and the cost, then wait for the answer. A small object or a narrow question: `quick`. A broad subject: `standard`. Few angles that each hide many cases (a validation function, a contract): fewer angles and more ideas, such as 5 x 8. Many separate domains: 10 angles.
 - Otherwise, headless: `standard`.
 
-**Cost.** A role call costs about 110,000 tokens in past runs, whether it handles 3 ideas or 10: the number of angles sets the price, not the number of ideas. Say the cost before starting. Give no duration you have not measured.
+**Cost.** Two `quick` runs were measured in clean sessions: 6 and 10 minutes, $2.61 and $4.48 at API list prices. A session that loads many plugins and tools costs more, since every role call reloads them. The number of angles sets the price far more than the number of ideas. `standard` has not been measured: say so, and that it makes about 2.5 times as many calls. Say the cost before starting.
 
 Budget profiles of an angle run (the ledger applies them):
 
@@ -108,7 +108,7 @@ Then run, for a grid:
 ```
 python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive [--object path] \
-  [--rows 3-10 --cells 3-10] [--grids N] [--language fr] [--want-angle "name | scope"] [--criterion ...]
+  [--rows 3-10 --cells 3-10] [--grids N] [--title "..."] [--language fr] [--want-angle "name | scope"] [--criterion ...]
 ```
 
 or, for an angle run:
@@ -146,7 +146,7 @@ Rules for every role call:
 
 ## 4a. The grid
 
-`--language` at `init` sets the language of the pages (English or French; any other falls back to English). One row is an angle, one cell is an idea, and the intensity of a cell is how far the idea is proven, as in a calendar heatmap. Empty cells stay dim. The ledger writes `RUN_DIR/grid.html` at every step, and the open page reloads itself. When a run starts in interactive mode, show that page to the user with whatever your harness offers (send the file, open it, or give its path) and send it again after each grid. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text.
+`--title` at `init` is the question in 70 characters or fewer, as the page shows it. `--language` sets the language of the pages (English or French; any other falls back to English). One row is an angle, one cell is an idea, and the intensity of a cell is how far the idea is proven, as in a calendar heatmap. Empty cells stay dim. The ledger writes `RUN_DIR/grid.html` at every step, and the open page reloads itself. When a run starts in interactive mode, show that page to the user with whatever your harness offers (send the file, open it, or give its path) and send it again after each grid. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text.
 
 Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists the exact steps.
 

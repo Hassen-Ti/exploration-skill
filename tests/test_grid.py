@@ -350,9 +350,11 @@ class TestLevels(GridFixture):
     def test_pages_follow_the_language(self):
         self.assertIn('<html lang="en">', self.read("grid.html"))
         path = os.path.join(self.tmp.name, "fr")
-        self.ok("init", path, "--mode", "explore", "--question", "Q", "--language", "fr")
+        self.ok("init", path, "--mode", "explore", "--question", "Q", "--title", "Short", "--language", "fr")
         with open(os.path.join(path, "grid.html"), encoding="utf-8") as handle:
-            self.assertIn("Au travail maintenant", handle.read())
+            shown = handle.read()
+        self.assertIn("Au travail maintenant", shown)
+        self.assertIn('"question": "Short"', shown)
 
     def test_the_frame_is_always_ten_by_ten(self):
         self.draw(3)

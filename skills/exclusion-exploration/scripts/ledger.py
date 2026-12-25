@@ -632,7 +632,7 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
             "planned": args.grids or 1, "grids": [], "draws": [], "asked_at": 0,
             "wanted": [w.strip() for w in args.want_angle if w.strip()],
             "files_read": [], "now": None}
-        state["language"] = args.language
+        state["language"], state["title"] = args.language, args.title
         grid.open_grid(state)
     elif needed > root["round_limit"]:
         warning = (f"this budget ({root['round_limit']} divergence rounds) cannot reach "
@@ -2526,6 +2526,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--want-angle", action="append", default=[],
                    help="grid run: 'name | scope' of an angle the user asks for, drawn first")
     p.add_argument("--profile", choices=sorted(PROFILES), default="standard")
+    p.add_argument("--title", default="",
+                   help="grid run: the question in 70 characters or fewer, as the page shows it")
     p.add_argument("--language", default="en",
                    help="grid run: language of the pages (en or fr; others fall back to en)")
     p.add_argument("--max-total-rounds", type=int)

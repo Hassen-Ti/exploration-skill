@@ -44,7 +44,7 @@ Write `RUN_DIR/rounds/r<ROUND>-candidates.md` in exactly this format:
 
 ```
 # Round <ROUND> — DRAW — candidates
-Angle: <name, 6 words or fewer> | <one-line scope>
+Angle: <name, 24 characters or fewer: it labels a row of the grid> | <one-line scope>
 Files read: <object/path>; <object/path>
 Blocked: <file or URL> — <what happened>
 ## C<ROUND>.1 <title, 12 words or fewer>
