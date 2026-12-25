@@ -325,13 +325,11 @@ class TestPageAndReport(GridFixture):
         self.assertNotIn('http-equiv="refresh"', self.read("grid.html"))
         page = self.read("report.html")
         shown = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))
-        self.assertEqual((shown["verdict"], len(shown["ideas"]), len(shown["rows"])),
-                         ("More to find. leads.", 12, 4))
-        self.assertIn("more to find", shown["foot"])
-        self.assertEqual(shown["ideas"][0], "K01.1")  # cited in the verdict: first among equals
-        self.assertTrue(shown["rows"][0]["cells"][0]["proof"].startswith("object/app/a.py:2"))
-        self.ok("finalize", self.run_dir, "--language", "fr")
-        self.assertIn('<html lang="fr">', self.read("report.html"))
+        final = shown["report"]
+        self.assertEqual((final["verdict"], final["notice"], final["best"]),
+                         ("More to find. leads.", "budget", "K01.1"))
+        self.assertEqual([len(r["cells"]) for r in shown["grids"][0]["rows"]], [3, 3, 3, 3])
+        self.assertTrue(shown["grids"][0]["rows"][0]["cells"][0]["proof"].startswith("object/app/a.py:2"))
         data = self.ok("extend", self.run_dir)
         self.assertEqual((data["grid"], data["next"]["action"]), (2, "draw"))
         self.assertTrue(os.path.exists(os.path.join(self.run_dir, "report-1.md")))
@@ -347,6 +345,13 @@ class TestLevels(GridFixture):
             return err
         state = ledger.load(path)
         return (state["grid"]["rows"], state["grid"]["cells"], state["budget"]["profile"])
+
+    def test_pages_follow_the_language(self):
+        self.assertIn('<html lang="en">', self.read("grid.html"))
+        path = os.path.join(self.tmp.name, "fr")
+        self.ok("init", path, "--mode", "explore", "--question", "Q", "--language", "fr")
+        with open(os.path.join(path, "grid.html"), encoding="utf-8") as handle:
+            self.assertIn("Au travail maintenant", handle.read())
 
     def test_three_levels(self):
         self.assertEqual(self.size("--profile", "quick"), (4, 3, "quick"))

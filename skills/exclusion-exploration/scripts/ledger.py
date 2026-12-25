@@ -49,8 +49,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import grid  # noqa: E402  (sibling module: rules and live page of a grid run)
-import report_page  # noqa: E402  (sibling module: final page of a grid run)
+import grid  # noqa: E402  (sibling module: rules of a grid run)
+import page  # noqa: E402  (sibling module: its live and final pages)
 
 try:  # POSIX file lock; without it (Windows) commands are not serialised
     import fcntl
@@ -170,7 +170,7 @@ def save(run_dir: str, state: Dict[str, Any]) -> None:
     _atomic_write(_path(run_dir, "exclusions.md"), render_exclusions(state))
     _atomic_write(_path(run_dir, "items.md"), render_items(state))
     if state.get("grid"):
-        _atomic_write(_path(run_dir, "grid.html"), grid.render_html(state))
+        _atomic_write(_path(run_dir, "grid.html"), page.render(state))
     if state["phase"] < 4:  # what exists if the session dies before the report
         _atomic_write(_path(run_dir, "report.provisional.md"), render_provisional(state))
 
@@ -632,6 +632,7 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
             "planned": args.grids or 1, "grids": [], "draws": [], "asked_at": 0,
             "wanted": [w.strip() for w in args.want_angle if w.strip()],
             "files_read": [], "now": None}
+        state["language"] = args.language
         grid.open_grid(state)
     elif needed > root["round_limit"]:
         warning = (f"this budget ({root['round_limit']} divergence rounds) cannot reach "
@@ -2484,10 +2485,10 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
         state["counters"]["finalize_failures"] = attempts + 1
     save(args.run_dir, state)
     _atomic_write(_path(args.run_dir, "annex.md"), render_annex(state))
-    page = None
+    page_path = None
     if state.get("grid") and (not problems or forced):
-        page = _path(args.run_dir, "report.html")
-        _atomic_write(page, report_page.render(state, body, args.language))
+        page_path = _path(args.run_dir, "report.html")
+        _atomic_write(page_path, page.render(state, body))
     status_data = summary(state)
     status_data["forced"] = forced
     _atomic_write(_path(args.run_dir, "status.json"),
@@ -2497,7 +2498,7 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
     return {"ok": not problems or forced, "forced": forced, "problems": problems,
             "downgraded": downgraded, "evidence_not_rechecked": not_rechecked,
             "snapshot_changed": state["snapshot_changed"],
-            "body_words": words(body), "report": report_path, "page": page}
+            "body_words": words(body), "report": report_path, "page": page_path}
 
 
 # ---------------------------------------------------------------------------
@@ -2525,6 +2526,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--want-angle", action="append", default=[],
                    help="grid run: 'name | scope' of an angle the user asks for, drawn first")
     p.add_argument("--profile", choices=sorted(PROFILES), default="standard")
+    p.add_argument("--language", default="en",
+                   help="grid run: language of the pages (en or fr; others fall back to en)")
     p.add_argument("--max-total-rounds", type=int)
     p.add_argument("--max-verifications", type=int)
     p.add_argument("--no-blind", action="store_true")
@@ -2662,8 +2665,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("run_dir")
     p.add_argument("--force", action="store_true",
                    help=f"after {FORCE_AFTER} failed attempts: deliver with a banner")
-    p.add_argument("--language", default="en",
-                   help="grid run: language of report.html (en or fr; others fall back to en)")
     p.set_defaults(func=cmd_finalize)
     return parser
 

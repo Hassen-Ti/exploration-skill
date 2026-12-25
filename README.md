@@ -71,7 +71,7 @@ If you give no size, Claude proposes one and waits for your answer. The number o
 
 ## What you get
 
-`report.html`, one page that opens in any browser and is understood at a glance: the grid, with a two-line verdict above it. One cell is one idea; select it to open its card: a title (60 characters), why (160), what to do (90) and the proof. `report.md` holds the audited text and the full list. While the run goes on, `grid.html` shows the grid filling up.
+`report.html`, one page that opens in any browser and is understood at a glance: the heatmap, with a two-line verdict above it. One cell is one idea; select it to read it beside the heatmap: a title (60 characters), why (160), what to do (90) and the proof. `report.md` holds the audited text and the full list. While the run goes on, `grid.html` shows the grid filling up.
 
 The earlier method, with angles frozen at the start and mined over several rounds, is still there: ask for an "angle run".
 
@@ -96,7 +96,8 @@ skills/exclusion-exploration/
   SKILL.md               the procedure
   prompts/               draw, checker (grid); generator, angle-gap, judge (angle run); verifier, writer
   scripts/ledger.py      the state machine
-  scripts/grid.py        grid runs: score, stop rule, live page
+  scripts/grid.py        grid runs: score and stop rule
+  scripts/page.py        the heatmap: live page and final page
 tests/                   python3 -m unittest discover -s tests
 bench/                   with vs without the skill: protocol, prompts, results
 evals/                   claude plugin eval cases (gates and an end-to-end quick run)

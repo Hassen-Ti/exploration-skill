@@ -108,7 +108,7 @@ Then run, for a grid:
 ```
 python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive [--object path] \
-  [--rows 3-10 --cells 3-10] [--grids N] [--want-angle "name | scope"] [--criterion ...]
+  [--rows 3-10 --cells 3-10] [--grids N] [--language fr] [--want-angle "name | scope"] [--criterion ...]
 ```
 
 or, for an angle run:
@@ -146,7 +146,7 @@ Rules for every role call:
 
 ## 4a. The grid
 
-One row is an angle, one cell is an idea, and the colour of a cell is how far the idea is proven. The ledger writes `RUN_DIR/grid.html` at every step, and the open page reloads itself. When a run starts in interactive mode, show that page to the user with whatever your harness offers (send the file, open it, or give its path) and send it again after each grid. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text.
+`--language` at `init` sets the language of the pages (English or French; any other falls back to English). One row is an angle, one cell is an idea, and the colour of a cell is how far the idea is proven. The ledger writes `RUN_DIR/grid.html` at every step, and the open page reloads itself. When a run starts in interactive mode, show that page to the user with whatever your harness offers (send the file, open it, or give its path) and send it again after each grid. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text.
 
 Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists the exact steps.
 
@@ -312,7 +312,7 @@ The writer follows `prompts/writer.md`:
 
 On problems, fix the report, or re-run the writer when items were downgraded, then run `finalize` again until it returns `ok`. After 3 failed attempts, `finalize --force` delivers the report with a "RECONCILIATION FAILED" banner listing the problems: an honest failure beats an endless loop.
 
-**Delivery of a grid run.** `finalize` also writes `report.html`, the deliverable, made to be understood at a glance: the grid is the page, one cell is one idea, and selecting a cell opens its card. A card holds a title (60 characters), why (160), what to do (90) and the proof; the ledger refuses longer fields, and the full detail opens on demand. The verdict and the first thing to do fit in two lines above. Pass `--language fr` for a French page (any other language falls back to English). Show that page to the user with whatever your harness offers, and write in the chat only the VERDICT and the ACTION in plain words. `report.md` keeps the audited text and the annex. In a plain terminal, or if the page cannot be shown, deliver as below.
+**Delivery of a grid run.** `finalize` also writes `report.html`, the deliverable, made to be understood at a glance: the same heatmap as during the run, one small cell per idea. Selecting a cell shows the idea beside it: a title (60 characters), why (160), what to do (90) and the proof. The ledger refuses longer fields; the full detail opens on demand. The verdict and the first thing to do fit in two lines above. Show that page to the user with whatever your harness offers, and write in the chat only the VERDICT and the ACTION in plain words. `report.md` keeps the audited text and the annex. In a plain terminal, or if the page cannot be shown, deliver as below.
 
 **Delivery of an angle run.** Paste the report body (everything before the ANNEX) verbatim as your final message, followed by the path of `report.md`. Do not rewrite it into a second summary. In health and regulated topics, ACTION sends the person to a qualified professional (pharmacist, doctor, lawyer, chartered accountant) for their own case, and the report gives no dosing advice beyond the official leaflet.
 

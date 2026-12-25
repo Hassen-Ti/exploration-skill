@@ -9,13 +9,11 @@ module, not the model, turns the answers into a decision and a score:
 
 An idea that fails one criterion scores 0 and is rejected. The yield of the
 last draws decides when to propose stopping. ledger.py owns the state, the
-file locks and the commands; this module holds the rules and the rendering.
+file locks and the commands; this module holds the rules, page.py the pages.
 """
 
 from __future__ import annotations
 
-import html
-import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -274,123 +272,21 @@ def summary(state: Dict[str, Any]) -> Dict[str, Any]:
             "files_not_read": unread_files(state)}
 
 
-def view(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Everything the page shows."""
-    grid = state["grid"]
-    angles = state["investigations"][0]["angles"]
-    grids = []
-    for entry in grid["grids"]:
-        rows, loose = [], []
-        for angle in (a for a in angles if a.get("grid") == entry["n"]):
-            cells = [{"id": i["id"], "title": i["label"], "status": status_of(i),
-                      "value": i["priority"], "quality": quality(i),
-                      "change": i.get("change", ""), "location": i["location"]}
-                     for i in state["items"] if i["state"] == "kept" and i["angle"] == angle["id"]]
-            if angle["status"] == "filled":
-                rows.append({"angle": angle["name"], "cells": cells})
-            else:
-                loose += cells
-        grids.append({"n": entry["n"], "rows": rows, "loose": loose})
-    return {"question": state["investigations"][0]["question"], "rows": grid["rows"],
-            "cells": grid["cells"], "grids": grids, "now": grid.get("now"),
-            "stop": state["investigations"][0]["stop"], "summary": summary(state),
-            "rejected": sum(i["state"] == "rejected" for i in state["items"])}
-
-
 def render_text(state: Dict[str, Any]) -> str:
-    data = view(state)
-    out = []
-    for grid in data["grids"]:
-        out.append(f"Grid {grid['n']}")
-        rows = [(r["angle"], r["cells"]) for r in grid["rows"]]
-        if grid["loose"]:
-            rows.append(("(loose ideas)", grid["loose"]))
-        for name, cells in rows:
-            marks = "".join(MARK.get(c["status"], ".") for c in cells).ljust(data["cells"], "-")
-            score = sum(c["quality"] for c in cells)
-            out.append(f"  {name[:28]:28} {marks}  {score:g}")
+    """The heatmap for a plain terminal."""
+    out, cells = [], state["grid"]["cells"]
+    for entry in state["grid"]["grids"]:
+        out.append(f"Grid {entry['n']}")
+        rows: List[Tuple[str, List[Dict[str, Any]]]] = []
+        loose: List[Dict[str, Any]] = []
+        for angle in (a for a in state["investigations"][0]["angles"] if a.get("grid") == entry["n"]):
+            found = [i for i in state["items"] if i["state"] == "kept" and i["angle"] == angle["id"]]
+            if angle["status"] == "filled":
+                rows.append((angle["name"], found))
+            else:
+                loose += found
+        for name, found in rows + ([("(loose ideas)", loose)] if loose else []):
+            marks = "".join(MARK.get(status_of(i), ".") for i in found).ljust(cells, "-")
+            out.append(f"  {name[:28]:28} {marks}  {sum(quality(i) for i in found):g}")
     out.append("# verified   + probable   . not verified   x refuted   - empty   | quality")
     return "\n".join(out)
-
-
-def render_html(state: Dict[str, Any]) -> str:
-    """Self-contained page, rewritten at every step and reloading itself
-    while the run goes on. Ideas are untrusted text: they travel as JSON with
-    `<` escaped and reach the page through textContent only."""
-    data = view(state)
-    blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c") \
-        .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    refresh = '<meta http-equiv="refresh" content="5">' if data["now"] else ""
-    return (PAGE.replace("@@REFRESH@@", refresh)
-            .replace("@@TITLE@@", html.escape(data["question"][:80]))
-            .replace("@@DATA@@", blob))
-
-
-PAGE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-@@REFRESH@@
-<title>Exploration grid: @@TITLE@@</title>
-<style>
-:root{color-scheme:dark;--sea:#0a2540;--line:#456a8c;--soft:#c9dceb;--sky:#8fd3ff;--pink:#ff5c8a}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--sea);color:#fff;font:16px/1.45 system-ui,sans-serif}
-main{max-width:1080px;margin:auto;padding:clamp(20px,3.5vw,44px) max(4vw,16px)}
-h1{font-weight:300;font-size:clamp(26px,4vw,38px);line-height:1.15;margin:0 0 10px;overflow-wrap:anywhere}
-h2{font-size:18px;color:var(--sky);margin:0 0 10px}
-p{margin:0 0 16px;color:var(--soft)}
-.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(24px,4vw,48px)}
-.row{display:grid;gap:4px;align-items:center;margin-bottom:4px;grid-template-columns:minmax(80px,1.9fr) repeat(var(--n),minmax(0,1fr)) 40px}
-.row b{font-weight:600;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
-.row i{font-style:normal;text-align:end;font-size:14px;color:var(--soft)}
-.c{aspect-ratio:1;border:1px solid var(--line);border-radius:3px;background:none;padding:0;font:700 14px system-ui;color:#0a2540;display:grid;place-items:center}
-button.c{cursor:pointer}button.c:hover,button.c:focus-visible{outline:2px solid #fff;outline-offset:1px}
-.v{background:#cdeaff;border-color:#cdeaff}.p{background:#63aee6;border-color:#63aee6}
-.u{background:#1c4166;border-color:#1c4166;color:#fff}
-.x{color:#fff;border-color:#fff;background:repeating-linear-gradient(45deg,#0a2540 0 4px,#46688a 4px 7px)}
-.w{background:var(--pink);border-color:var(--pink)}
-.e{color:var(--soft);place-items:center}
-.wide .c{aspect-ratio:auto;min-height:58px;padding:7px 8px;font-weight:600;font-size:13px;line-height:1.25;text-align:start;place-items:center start;overflow-wrap:anywhere}
-.wide .row{align-items:stretch}.wide .row b,.wide .row i{align-self:center}
-.wide .leg .c{min-height:20px;padding:0;place-items:center}
-.wide .c.e{place-items:center}
-#info{min-height:70px;margin-top:14px;overflow-wrap:anywhere}
-ul{list-style:none;margin:0 0 26px;padding:0}
-.leg{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--soft)}
-.leg li{display:flex;align-items:center;gap:7px}.leg .c{width:20px;font-size:12px}
-.facts li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #234a6c;font-size:15px}
-.facts span:last-child{text-align:end}
-@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.row{gap:3px;grid-template-columns:78px repeat(var(--n),minmax(0,1fr)) 32px}.row b{font-size:12px}.c{font-size:11px}
-.wide .row{grid-template-columns:repeat(var(--n),minmax(0,1fr));margin-bottom:14px}.wide .row b{grid-column:1/-1;font-size:14px}.wide .row i{display:none}.wide .c{font-size:12px;padding:6px}}
-</style></head><body><main>
-<h1 id="q"></h1><p id="now"></p>
-<div class="cols"><section><div id="grids"></div>
-<p id="info" aria-live="polite">Select a cell to read the idea.</p>
-<ul class="leg"><li><span class="c v"></span>Verified</li><li><span class="c p"></span>Probable</li><li><span class="c u"></span>Not verified</li><li><span class="c x">×</span>Refuted</li><li><span class="c w"></span>Being checked</li><li><span class="c e">–</span>Nothing more found</li></ul>
-<p id="key">The number in a cell is the value of the idea: 1 improves a detail, 2 changes a choice, 3 avoids a serious error.</p>
-</section><section><h2>Progress</h2><ul class="facts" id="facts"></ul></section></div></main>
-<script type="application/json" id="data">@@DATA@@</script>
-<script>{
-const d=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
-const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
-const K={confirmed:['v','verified'],'absent-confirmed':['v','verified'],assessed:['v','verified'],consistent:['p','probable'],refuted:['x','refuted'],'assessed-no':['x','refuted']};
-const kind=s=>K[s]||['u','not verified'],num=x=>Math.round(x*100)/100;
-document.documentElement.style.setProperty('--n',d.cells);
-$('q').textContent=d.question;
-const n=d.now,wide=d.cells<=5;
-if(wide){document.body.classList.add('wide');$('key').textContent='Quality, at the end of a row, is the value of each idea (1 to 3) times its reliability.'}
-$('now').textContent=n?`${n.role} at work${n.angle?' on: '+n.angle:''}`:d.stop?`Finished: ${d.stop}`:'Waiting for your go-ahead.';
-const row=(name,cells,work)=>{const r=el('div','row');r.append(el('b','',name));let q=0;
-for(let i=0;i<d.cells;i++){const c=cells[i];if(!c){r.append(work&&work[i]!==undefined?cell('w',wide?work[i]:'',`${name}: ${work[i]} (being checked)`):el('span','c e',cells.length?'–':''));continue}
-const[k,w]=kind(c.status);q+=c.quality;r.append(cell(k,wide?c.title:k==='x'?'×':c.value,`${name}: ${c.title}. ${w[0].toUpperCase()+w.slice(1)}, value ${c.value}, quality ${num(c.quality)}.`+(c.change?` What it changes: ${c.change}`:'')+(c.location?` (${c.location})`:'')))}
-r.append(el('i','',cells.length?num(q):''));return r};
-const cell=(k,x,t)=>{const b=el('button','c '+k,x);b.type='button';b.title=t;b.setAttribute('aria-label',t);b.onclick=()=>$('info').textContent=t;return b};
-d.grids.forEach((g,j)=>{const last=j===d.grids.length-1,s=$('grids');s.append(el('h2','',`Grid ${g.n}`));
-g.rows.forEach(r=>s.append(row(r.angle,r.cells)));
-let left=d.rows-g.rows.length;
-if(last&&n&&n.titles&&left>0){s.append(row(n.angle,[],n.titles));left--}
-for(;left>0;left--)s.append(row(`Angle ${d.rows-left+1}`,[]));
-for(let i=0;i<g.loose.length;i+=d.cells)s.append(row('Loose ideas',g.loose.slice(i,i+d.cells)))});
-const m=d.summary;
-[['Ideas kept',m.ideas],['Total quality',m.quality],['Ideas rejected',d.rejected],['Agents used',m.draws],['Yield of the last 5',m.yield_last_draws||'not measured yet'],['Left to find',m.remaining],['Files read',m.files_read]].forEach(([a,b])=>{if(a==='Files read'&&b.endsWith('/0'))return;const l=el('li');l.append(el('span','',a),el('span','',b));$('facts').append(l)});
-}</script></body></html>
-"""
