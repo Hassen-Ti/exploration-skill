@@ -133,7 +133,7 @@ button:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset
 .foot{color:var(--soft);font-size:14px;margin-top:16px;display:flex;flex-wrap:wrap;gap:4px 18px}
 .foot i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
 #final{margin-top:44px;max-width:75ch}#final p{white-space:pre-line;margin-top:10px}
-@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}.row{gap:4px;margin-bottom:12px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}.row span:first-child{grid-column:1/-1}.row span:empty{display:none}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}.row{gap:4px;margin-bottom:12px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}.row span:first-child{grid-column:1/-1}.row span:first-child:empty{display:none}
 .t{font-size:12.5px;padding:7px}.num .t{min-height:34px;font-size:13px;border-radius:5px}
 .card{display:none;position:fixed;inset:auto 0 0;top:auto;border-radius:18px 18px 0 0;max-height:82vh;overflow:auto;padding:22px 20px;min-height:0;box-shadow:0 -12px 50px #000a}.card.open{display:flex}.card h2{font-size:23px}.nav .close{display:block}}
 @media(prefers-reduced-motion:reduce){button.t{transition:none}}
