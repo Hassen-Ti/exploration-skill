@@ -10,7 +10,7 @@
       "name": "exclusion-exploration",
       "source": "./",
       "description": "Exhaustive, duplicate-free exploration that fills a live grid: one fresh agent per angle, a few new ideas each, every idea scored, and a short report of verified insights.",
-      "version": "3.6.0"
+      "version": "3.6.1"
     }
   ]
 }

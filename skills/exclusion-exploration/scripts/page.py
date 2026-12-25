@@ -165,7 +165,7 @@ details p{font-size:14px;color:var(--soft);margin-top:6px}
 .tabs button[aria-pressed=true]{background:#1b4a75}
 #final p{white-space:pre-line;max-width:70ch}#final{margin-top:36px}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr) repeat(var(--n),24px);gap:3px;margin-bottom:3px}.row b{font-size:13px}.row .c{width:24px;height:24px}}
+@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr) repeat(var(--n),24px);gap:3px;margin-bottom:3px}.row b{font-size:11.5px;line-height:12px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;padding-inline-end:4px}.row .c{width:24px;height:24px}}
 </style></head><body><main>
 <h1 id="q"></h1><p class="lead" id="verdict" hidden></p>
 <div class="cols"><section><div class="tabs" id="tabs"></div><p id="sum"></p><div id="map"></div><p id="info"></p><ul class="leg" id="leg"></ul></section><section id="side" aria-live="polite"></section></div>
