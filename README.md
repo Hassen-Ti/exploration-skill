@@ -4,7 +4,7 @@
 
 ![Four moments of a run: the heatmap fills up from round to round, and stops at the number of rounds asked for](assets/heatmap.png)
 
-*A real `5x30` run, asked in French: "every type of chart and diagram that exists". One block is a category, one square is an entry. Pink is being checked, a white outline was added last, and a lighter square is better proven. Select a square to read it.*
+*A real `5x30` run on "every type of chart and diagram that exists" (labels translated from French). One block is a category, one square is an entry. Pink is being checked, a white outline was added last, and a lighter square is better proven. Select a square to read it.*
 
 ## How it works
 
@@ -62,7 +62,7 @@ You already have a list? Give the file, one `name — [category]` per line, and 
 /exclusion-exploration 5x30 What is missing from my list of charts? ./charts.txt
 ```
 
-It also starts by itself when you ask for exhaustive coverage: "every cause of…", "what did we miss in this plan?", "toutes les failles de…".
+It also starts by itself when you ask for exhaustive coverage: "every cause of…", "what did we miss in this plan?". You can ask in any language.
 
 | Level | Rounds x new cells | Agent calls |
 |---|---|---|
@@ -72,7 +72,7 @@ It also starts by itself when you ask for exhaustive coverage: "every cause of�
 
 The `5x30` run shown above took 9 minutes and cost $3.49 at API list prices. A larger size costs more: Claude gives an estimate before it starts.
 
-If you give no size, Claude proposes one and waits for your answer. The page is in English or French.
+If you give no size, Claude proposes one and waits for your answer. The page is in English, or in French when you ask in French.
 
 ## What enters the grid
 

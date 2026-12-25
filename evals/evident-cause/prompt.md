@@ -3,7 +3,7 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Pourquoi mon test échoue ? Voici la sortie :
+Why does my test fail? Here is the output:
 
 ```
 ImportError while importing test module 'tests/test_api.py'.

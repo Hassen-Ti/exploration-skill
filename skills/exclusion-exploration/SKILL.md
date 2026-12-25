@@ -1,6 +1,6 @@
 ---
 name: exclusion-exploration
-description: "Keeps asking what is missing from a list, round after round, and never adds the same thing twice: all the causes, flaws, risks, options, gaps, or every type of something. Toutes les causes, tous les types de, liste la plus complète, rien oublier, qu'est-ce qui manque, qu'est-ce qu'on a oublié, liste d'exclusion, audit exhaustif, root causes, every option, what did we miss. Give rounds x new cells (10x30): each round, one agent brings what is missing, a second compares it with the list, and a calendar heatmap grows by category. Can start from a list you already have. Use for an observed problem (price, bug, KPI drop), a system, code, process or field to audit, a list to complete, or a plan. Not for factual or general why questions, a single cause already visible in the evidence, a quick list of ideas, or improving one line of reasoning (stimule-reflexion)."
+description: "Keeps asking what is missing from a list, round after round, and never adds the same thing twice: all the causes, flaws, risks, options, gaps, or every type of something. All the causes, every type of, the most complete list, leave nothing out, what is missing, what did we miss, exclusion list, exhaustive audit, root causes, every option, asked in any language. Give rounds x new cells (10x30): each round, one agent brings what is missing, a second compares it with the list, and a calendar heatmap grows by category. Can start from a list you already have. Use for an observed problem (price, bug, KPI drop), a system, code, process or field to audit, a list to complete, or a plan. Not for factual or general why questions, a single cause already visible in the evidence, a quick list of ideas, or improving one line of reasoning (stimule-reflexion)."
 argument-hint: "[quick | standard | ROUNDSxCELLS, e.g. 10x30] [explain | explore | complete] <subject or question>"
 ---
 
@@ -28,10 +28,10 @@ Check these gates in order:
 
 1. **Health emergency or risk of self-harm** (chest pain, difficulty breathing, signs of a stroke, severe allergic reaction, overdose, suicidal thoughts): answer at once with emergency guidance. In France: 15 or 112, suicide prevention line 3114; elsewhere, the local emergency number. Never run the loop.
 2. **An incident under time pressure** (an outage, fraud in progress, a production bug hurting users): first give the best lead from the direct evidence, in three lines or fewer. Then offer the loop, or run it if it was asked for.
-3. **A request for speed or brevity** ("juste 3 idées", "rapide", "quick"): answer plainly. On explicit invocation, run the `quick` level instead.
+3. **A request for speed or brevity** ("just 3 ideas", "quick", "in short"): answer plainly. On explicit invocation, run the `quick` level instead.
 4. **Explicit invocation** (the user names the skill or the method): run it. Optional arguments: `[quick | standard | ANGLESxIDEAS] [explain | explore | complete] <subject>`. No prompt format is required: a plain sentence is enough, and you work out the rest.
 5. **Implicit trigger**: run only with an exhaustiveness signal or high stakes.
-   - Signals: all, every, any other, toutes, tous, rien oublier, exhaustif, root causes, liste d'exclusion, couvrir toutes les possibilités, what did we miss, qu'est-ce qu'on a oublié.
+   - Signals: all, every, any other, leave nothing out, exhaustive, root causes, exclusion list, cover every possibility, what did we miss, or the same in the user's language.
    - High stakes: money, safety, production, legal exposure.
 
    Otherwise answer directly and offer the loop in one line.

@@ -10,7 +10,7 @@
       "name": "exclusion-exploration",
       "source": "./",
       "description": "Asks \"what is missing?\" round after round and never adds the same thing twice. Give the rounds and the new cells per round (10x30): each round, one agent brings what is missing, a second compares it with the exclusion list, and a live calendar heatmap grows by category.",
-      "version": "5.1.1"
+      "version": "5.1.2"
     }
   ]
 }

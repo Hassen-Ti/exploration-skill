@@ -3,4 +3,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Donne-moi juste 3 idées rapides pour réduire le taux de désabonnement d'une application de méditation.
+Just give me 3 quick ideas to reduce the churn of a meditation app.
