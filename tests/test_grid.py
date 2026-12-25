@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_ledger import ledger, run  # noqa: E402
 
+import catalog  # noqa: E402
 import grid  # noqa: E402
 
 YES = {"precise": True, "new": True, "specific": True, "grounded": True, "useful": True}
@@ -409,6 +410,87 @@ class TestPageAndReport(GridFixture):
         text = self.ok("grid", self.run_dir)
         self.assertIn("new cells per round: 4", text)
         self.assertRegex(text, r"Money +\+\+\+\+  4")
+
+
+SVG = '<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">%s</svg>'
+
+
+class TestCatalogue(GridFixture):
+    init_args = ("--rounds", "1", "--cells", "4", "--draw", "3")
+
+    def illustrate(self, drawings):
+        batch = self.ok("next", self.run_dir)["batches"][0]
+        with open(os.path.join(self.run_dir, "drawings", f"{batch}.md"), "w", encoding="utf-8") as handle:
+            handle.write("".join(f"## {i}\n{svg}\n\n" for i, svg in drawings.items()))
+        return self.ok("drawings", self.run_dir)
+
+    def cards(self):
+        return {c["id"]: c for r in self.shown()["rows"] for c in r["cells"]}
+
+    def test_cards_need_no_drawing(self):
+        self.draw(4)
+        self.assertNotIn("near", self.cards()["K01.1"])  # the live page has no catalogue
+        self.ok("finalize", self.run_dir)
+        cards = self.cards()
+        self.assertEqual([cards[f"K01.{i}"]["n"] for i in range(1, 5)], [1, 2, 3, 4])
+        self.assertEqual(cards["K01.2"]["near"], ["entry 01 1", "another mechanism"])
+        self.assertNotIn("svg", cards["K01.1"])
+
+    def test_the_best_entries_are_drawn_then_the_page_follows(self):
+        self.draw(4)
+        action = self.ok("next", self.run_dir)
+        self.assertEqual((action["action"], action["batches"], action["cells"]),
+                         ("illustrate", ["D01"], 3))
+        self.assertIn("## K01.3 entry 01 3", self.read("drawings/D01-todo.md"))
+        self.assertNotIn("K01.4", self.read("drawings/D01-todo.md"))
+        good = SVG % '<circle cx="9" cy="9" r="5" fill="#5a9fd6"/>'
+        data = self.illustrate({"K01.1": good, "K01.2": SVG % "<script>x()</script>"})
+        self.assertEqual((data["drawn"], sorted(data["refused"])), (1, ["K01.2", "K01.3"]))
+        self.assertEqual((data["next"]["action"], data["next"]["batches"]), ("illustrate", ["D02"]))
+        self.assertIn("REFUSED BEFORE: <script> is not allowed", self.read("drawings/D02-todo.md"))
+        data = self.illustrate({"K01.2": good})  # K01.3 fails twice: another entry takes its place
+        self.assertEqual(data["next"]["cells"], 1)
+        self.assertEqual(self.illustrate({"K01.4": good})["next"]["action"], "finish")
+        self.ok("finalize", self.run_dir)
+        self.assertEqual([i for i, c in self.cards().items() if "svg" in c], ["K01.1", "K01.2", "K01.4"])
+
+    def test_drawings_never_block_the_page_and_can_come_later(self):
+        self.draw(4)
+        self.assertIn("no illustrator wrote", run("drawings", self.run_dir)[2])
+        self.ok("finalize", self.run_dir)
+        self.assertEqual(self.ok("next", self.run_dir)["action"], "done")
+        data = self.ok("grid", self.run_dir, "--draw")
+        self.assertEqual((data["next"]["action"], data["next"]["cells"]), ("illustrate", 4))
+        self.assertEqual(self.ok("grid", self.run_dir, "--draw", "0")["next"]["action"], "finish")
+
+    def test_a_drawing_edited_by_hand_is_checked_again(self):
+        self.draw(4)
+        good = SVG % '<rect width="9" height="9"/>'
+        self.illustrate({"K01.1": good, "K01.2": good, "K01.3": good})
+        with open(os.path.join(self.run_dir, "drawings", "K01.1.svg"), "w", encoding="utf-8") as handle:
+            handle.write(SVG % '<image href="https://example.org/x.png"/>')
+        self.ok("finalize", self.run_dir)
+        self.assertEqual([i for i, c in self.cards().items() if "svg" in c], ["K01.2", "K01.3"])
+
+    def test_only_plain_shapes_pass(self):
+        rect = '<rect width="9" height="9" fill="url(#g)"/>'
+        self.assertIn("url(#g)", catalog.clean_svg(SVG % ("<defs><linearGradient id='g'/></defs>" + rect)))
+        for bad in ('<image href="x"/>', '<rect onload="x()"/>', '<rect style="fill:red"/>',
+                    '<a href="javascript:x()"><rect/></a>', '<use href="#a"/>', "<foreignObject/>",
+                    '<rect fill="url(https://example.org/x)"/>', '<rect x="NaN"/>', "<rect", "", "<g/>",
+                    "<!-- c --><rect/>", "<rect/>" * 2000):
+            with self.assertRaises(ValueError, msg=bad[:40]):
+                catalog.clean_svg(SVG % bad)
+        with self.assertRaises(ValueError):
+            catalog.clean_svg((SVG % rect).replace("0 0 320 200", "0 0 10 10"))
+
+    def test_what_was_set_aside_is_said(self):
+        rnd = self.propose(4)
+        self.applied(rnd, [self.reject(rnd, 1, "useful")]
+                     + [self.check(rnd, i) for i in (2, 3, 4)])
+        self.ok("grid", self.run_dir, "--finish")
+        self.ok("finalize", self.run_dir)
+        self.assertEqual(self.shown()["notes"]["out"], [["entry 01 1", "why"]])
 
 
 class TestCriteria(GridFixture):

@@ -13,6 +13,7 @@ import html
 import json
 from typing import Any, Dict
 
+import catalog
 import grid
 
 TEXT = {
@@ -28,7 +29,13 @@ TEXT = {
            "budget": "There is probably more to find.",
            "incomplete": "A source could not be read: something may be missing.",
            "failed": "Incomplete: the run failed before the end.",
-           "interrupted": "Incomplete: the run was interrupted."},
+           "interrupted": "Incomplete: the run was interrupted.",
+           "cat": "Catalogue", "find": "Search the catalogue", "all": "All categories", "by": "By category",
+           "best": "Most useful first", "shown": "Entries: {n} of {t}", "none": "Nothing matches this search.",
+           "rest": "Show {n} more", "near": "Not to be confused with ", "out": "Set aside: {n}",
+           "unread": "Sources that could not be read: {n}", "Illustrator": "Illustrators",
+           "draws": "draw {n} entries",
+           "art": "The drawings are illustrations: they were not checked against a source."},
     "fr": {"live": "Tour {r} sur {p} : {n} idées pour l’instant",
            "sum": "{r} tours : {n} idées, dont {v} vérifiées",
            "pick": "Touche une case pour lire l’idée.",
@@ -42,7 +49,14 @@ TEXT = {
            "budget": "Il en reste probablement à trouver.",
            "incomplete": "Une source n’a pas pu être lue : il peut manquer des idées.",
            "failed": "Incomplet : l’exploration a échoué avant la fin.",
-           "interrupted": "Incomplet : l’exploration a été interrompue."},
+           "interrupted": "Incomplet : l’exploration a été interrompue.",
+           "cat": "Catalogue", "find": "Chercher dans le catalogue", "all": "Toutes les catégories",
+           "by": "Par catégorie", "best": "Les plus utiles d’abord", "shown": "Idées : {n} sur {t}",
+           "none": "Rien ne correspond à cette recherche.", "rest": "Voir {n} de plus",
+           "near": "À ne pas confondre avec ", "out": "Écartées : {n}",
+           "unread": "Sources qui n’ont pas pu être lues : {n}", "Illustrator": "Illustrateurs",
+           "draws": "dessinent {n} idées",
+           "art": "Les dessins sont des illustrations : ils n’ont pas été vérifiés avec une source."},
 }
 
 
@@ -78,13 +92,15 @@ def render(state: Dict[str, Any]) -> str:
                default=None)
     turn = {rnd: r["n"] for r in size["rounds"] for rnd in r["draws"]}
     new = grid.new_per_round(state)
+    cards = catalog.cards(state) if done else {}
     data = {"question": state.get("title") or state["investigations"][0]["question"],
             "rows": [{"name": f["name"], "cells": [
-                dict(_cell(i), turn=turn.get(i["round"], 0)) for i in f["items"]]}
+                dict(_cell(i), turn=turn.get(i["round"], 0), **cards.get(i["id"], {})) for i in f["items"]]}
                      for f in grid.families(state)],
             "new": new, "planned": size["planned"],
             "turn": size["rounds"][-1]["n"], "now": size.get("now"), "done": done,
             "notice": notice(state) if done else "", "best": best["id"] if best else "",
+            "notes": catalog.notes(state) if done else None,
             "agent": state["counters"]["total_rounds"] + 1,
             "lang": language if language in TEXT else "en", "text": TEXT.get(language, TEXT["en"])}
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c") \
@@ -134,11 +150,32 @@ button.c:hover,button.c[aria-pressed=true],button:focus-visible{outline:2px soli
 #idea .proof{font-size:14px;color:var(--soft)}
 summary{cursor:pointer;color:var(--soft);font-size:14px}
 details p{font-size:14px;color:var(--soft);margin-top:6px}
+#cat{margin-top:clamp(40px,6vw,72px);border-top:1px solid var(--rule);padding-top:28px}
+#cat h2{font-weight:300;font-size:clamp(22px,2.6vw,28px);color:#fff;margin:0 0 16px}
+#bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#bar input,#bar select{font:inherit;font-size:15px;color:#fff;background:#12304d;border:1px solid var(--line);border-radius:8px;padding:9px 12px;max-width:100%}
+#bar input{flex:1 1 220px}#bar input::placeholder{color:var(--soft)}#bar :focus-visible{outline:2px solid #fff;outline-offset:1px}
+#shown{color:var(--soft);font-size:14px;margin:12px 0 0}
+.fam{margin-top:32px}.fam h3{display:flex;gap:10px;align-items:baseline;font-size:18px;line-height:1.3;color:var(--sky);margin:0 0 12px}
+.fam h3 i{font-style:normal;font-weight:400;font-size:14px;color:var(--soft)}
+.deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px}
+.deck.mix{align-items:start}
+.card{background:#0f2d4b;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.card img{display:block;width:100%;aspect-ratio:8/5;background:#0c2743}
+.card div{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.card h4{margin:0;font-size:17px;line-height:1.3;font-weight:600}
+.card p{font-size:15px;line-height:1.45}.card .top,.card .near,.card .src{color:var(--soft);font-size:13px}
+.card .top{display:flex;align-items:center;gap:7px}.card .top .c{width:12px;height:12px;flex:none}.card .top i{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums}
+.card .do{border-left:2px solid var(--sky);padding-left:10px}.card .src{margin-top:auto}
+.card a,#idea a{color:var(--sky)}
+.more{margin-top:14px;background:none;border:1px solid var(--line);border-radius:8px;padding:9px 16px;font-size:15px}.more:hover{border-color:#fff}
+#idea img{display:block;width:100%;border-radius:12px;background:#0c2743;margin-bottom:14px}
+#notes{margin-top:36px}#notes details{border-top:1px solid var(--rule);padding:12px 0}#notes ul{margin:8px 0 0;padding-left:18px;color:var(--soft);font-size:14px}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){#map{gap:12px 16px}.block h3{font-size:12px}}
 </style></head><body><main>
 <h1 id="q"></h1>
-<div class="cols"><section><p id="sum"></p><div id="map"></div><p id="info"></p><ul class="leg" id="leg"></ul></section><section id="side" aria-live="polite"></section></div></main>
+<div class="cols"><section><p id="sum"></p><div id="map"></div><p id="info"></p><ul class="leg" id="leg"></ul></section><section id="side" aria-live="polite"></section></div><section id="cat" hidden></section></main>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
 const d=JSON.parse(document.getElementById('data').textContent),T=d.text,R=d.done,N=d.now,$=i=>document.getElementById(i);
@@ -146,6 +183,10 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==u
 const fill=(s,o)=>s.replace(/\\{(\\w)\\}/g,(_,k)=>o[k]);
 const work=(N&&N.checking)||[],rows=d.rows.map(r=>({name:r.name,cells:r.cells,work:[]}));
 work.forEach(([f,t])=>{let r=rows.find(r=>r.name.toLowerCase()===f.toLowerCase());if(!r)rows.push(r={name:f,cells:[],work:[]});r.work.push(t)});
+// Drawings are shown as images: nothing inside them can run or load anything.
+const pic=c=>{const i=el('img');i.alt='';i.loading='lazy';i.src='data:image/svg+xml,'+encodeURIComponent(c.svg);return i};
+const proof=x=>{const s=el('span'),m=/^(https?:\\/\\/[^\\s"]+)\\s*(.*)$/s.exec(x);if(!m){s.textContent=x;return s}
+const u=m[1].split('/'),git=/^(raw\\.githubusercontent|github)\\.com$/.test(u[2])&&u[4],a=el('a','',git?`github.com/${u[3]}/${u[4]}`:u[2]);a.href=m[1];a.target='_blank';a.rel='noopener noreferrer';s.append(a,m[2]?' '+m[2]:'');return s};
 const all=rows.flatMap(r=>r.cells),good=all.filter(c=>c.kind!=='bl'),size=all.length+work.length,turns=d.new.length;
 const two=innerWidth<=480&&size>180?Math.floor((($('map').clientWidth-16)/2-27)/10):26; // a phone shows two blocks side by side
 const s=Math.max(10,Math.min(two,Math.round(26*Math.sqrt(100/Math.max(size,1))))),css=document.documentElement.style;
@@ -154,9 +195,9 @@ $('q').textContent=d.question;
 const open=(c,b)=>{document.querySelectorAll('#map [aria-pressed=true]').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');
 if(!R){$('info').textContent=`${c.title}. ${T[c.kind]}.`;return}
 const box=el('div'),l=el('ul','list');box.id='idea';
-const add=(h,x,k)=>{if(!x)return;const i=el('li'),s=el('span',k||'',x);i.append(el('b','',h),s);l.append(i)};
+const add=(h,x,k)=>{if(!x)return;const i=el('li'),s=k?proof(x):el('span','',x);if(k)s.className=k;i.append(el('b','',h),s);l.append(i)};
 add(T.why,c.why||c.detail);add(T.change,c.change);add(T.proof,c.proof,'proof');
-box.append(el('h2','',c.title),el('p','st',T[c.kind]),l);
+if(c.svg)box.append(pic(c));box.append(el('h2','',c.title),el('p','st',T[c.kind]),l);
 if(c.detail&&c.why){const m=el('details');m.append(el('summary','',T.more),el('p','',c.detail));box.append(m)}
 $('side').replaceChildren(box)};
 $('sum').textContent=R?fill(T.sum,{r:turns,n:good.length,v:good.filter(c=>c.kind==='v3').length}).replace(/^1 (round|tour)s/,'1 $1'):fill(T.live,{r:d.turn,p:d.planned,n:good.length});
@@ -176,7 +217,31 @@ $('leg').replaceChildren(...['v0','v2','v3','bl','nw','on'].filter(x=>x[0]==='v'
 if(!R){const s=$('side'),w=el('ul','list'),x=el('ul','list'),check=N&&N.role==='Checker';
 if(N&&(N.role==='Agent'||check)){s.append(el('h2','',T.now));
 [['Orchestrator',T.gives,0],['Agent',fill(T.looks,{n:N.cells??work.length}),!check],['Checker',fill(T.checks,{n:check?work.length:N.cells}),check]].forEach(([a,t,on])=>{const l=el('li',on?'now':'');l.append(el('b','',a==='Agent'?`${T.Agent} ${d.agent}`:T[a]),t);w.append(l)});s.append(w)}
+if(N&&N.role==='Illustrator'){const l=el('li','now');l.append(el('b','',T.Illustrator),fill(T.draws,{n:N.cells}));w.append(l);s.append(el('h2','',T.now),w)}
 d.new.forEach((n,i)=>{const l=el('li','two');l.append(el('span','',fill(T.round,{r:i+1})),el('span','','+'+n));x.append(l)});
 const big=el('p','',fill(T.ideas,{n:all.length}));big.id='big';s.append(el('h2','',T.list),big,x)}
+// The catalogue: one card per entry, a few per category until the reader asks for more.
+if(R&&good.length){const C=$('cat'),bar=el('div'),find=el('input'),fam=el('select'),order=el('select'),count=el('p'),body=el('div'),few=innerWidth<=760?3:6,plain=s=>s.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+const opt=(s,v,t)=>{const o=el('option','',t);o.value=v;s.append(o)};
+bar.id='bar';count.id='shown';count.setAttribute('role','status');find.type='search';find.placeholder=T.find;find.setAttribute('aria-label',T.find);fam.setAttribute('aria-label',T.all);order.setAttribute('aria-label',T.by);
+const decks=rows.map(r=>({name:r.name,cells:r.cells.filter(c=>c.kind!=='bl')})).filter(r=>r.cells.length);
+decks.forEach(r=>r.cells.forEach(c=>{c.fam=r.name;c.text=plain([c.title,r.name,c.why,c.change,c.detail].join(' '))}));
+opt(fam,'',T.all);decks.forEach(r=>opt(fam,r.name,`${r.name} (${r.cells.length})`));opt(order,'',T.by);opt(order,'q',T.best);
+const wide=good.length>=3*decks.length; // else one deck for all: no row with a single card
+const card=(c,f)=>{const a=el('article','card'),b=el('div'),t=el('p','top');if(c.svg)a.append(pic(c));
+t.append(el('span','c '+c.kind),el('span','',T[c.kind]+(f?' · '+c.fam:'')),el('i','',String(c.n).padStart(3,'0')));b.append(t,el('h4','',c.title));
+if(c.why||c.detail)b.append(el('p','',c.why||c.detail));if(c.change)b.append(el('p','do',c.change));
+if(c.near.length){const n=el('p','near',T.near);n.append(el('b','',c.near[0]),d.lang==='fr'?' : ':': ',c.near[1]);b.append(n)}
+if(c.proof){const s=el('p','src');s.append(proof(c.proof));b.append(s)}a.append(b);return a};
+const deck=(name,cells,first)=>{const f=el('section','fam'),g=el('div','deck');
+if(name){const h=el('h3','',name);h.append(el('i','',cells.length));f.append(h)}
+const put=n=>{const from=g.children.length;g.append(...cells.slice(from,from+n).map(c=>card(c,!name)));g.classList.toggle('mix',new Set(cells.slice(0,from+n).map(c=>!c.svg)).size>1);const left=cells.length-g.children.length;more.hidden=!left;more.textContent=fill(T.rest,{n:Math.min(left,60)})};
+const more=el('button','more');more.type='button';more.onclick=()=>put(60);f.append(g,more);put(first);body.append(f)};
+const show=()=>{const words=plain(find.value).split(/\\s+/).filter(Boolean),hit=decks.map(r=>({name:r.name,cells:r.cells.filter(c=>(!fam.value||r.name===fam.value)&&words.every(w=>c.text.includes(w))).sort((a,b)=>!!b.svg-!!a.svg||a.n-b.n)})).filter(r=>r.cells.length),n=hit.reduce((s,r)=>s+r.cells.length,0);
+body.replaceChildren();count.textContent=n?fill(T.shown,{n,t:good.length})+(good.some(c=>c.svg)?'. '+T.art:''):T.none;
+const flat=hit.flatMap(r=>r.cells);if(order.value)n&&deck('',flat.sort((a,b)=>b.q-a.q||a.n-b.n),24);else if(!wide)n&&deck('',flat,24);else hit.forEach(r=>deck(r.name,r.cells,words.length||fam.value?60:few))};
+find.oninput=fam.onchange=order.onchange=show;bar.append(find,fam,order);C.append(el('h2','',T.cat),bar,count,body);
+const notes=el('div');notes.id='notes';[['out',d.notes.out],['unread',d.notes.unread]].forEach(([k,l])=>{if(!l.length)return;const m=el('details'),u=el('ul');l.forEach(x=>u.append(el('li','',x.filter(Boolean).join(': '))));m.append(el('summary','',fill(T[k],{n:l.length})),u);notes.append(m)});
+C.append(notes);C.hidden=false;show()}
 }</script></body></html>
 """

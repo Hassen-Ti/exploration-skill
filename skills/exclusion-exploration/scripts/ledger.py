@@ -19,6 +19,7 @@ missing from the list, a checker compares, and the grid grows (see grid.py):
   ledger.py fill RUN_DIR          -> shows the new cells on the grid, unchecked
   ledger.py record RUN_DIR        -> applies the checks, scores, next step
   ledger.py grid RUN_DIR [--more N | --finish]   -> more rounds, or stop here
+  ledger.py drawings RUN_DIR      -> checks the drawings of the cards (`--draw`)
   ledger.py finalize RUN_DIR      -> the final page and the list, no writer needed
 
 An angle run (`init` with --angle, frozen angles, several rounds each):
@@ -50,6 +51,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import catalog  # noqa: E402  (sibling module: cards and drawings of the final page)
 import grid  # noqa: E402  (sibling module: rules of a grid run)
 import page  # noqa: E402  (sibling module: its live and final pages)
 
@@ -70,6 +72,7 @@ PROFILES: Dict[str, Dict[str, Any]] = {
     "deep": {"max_total_rounds": 60, "max_verifications": 40, "blind_draw": True},
 }
 MAX_ITEMS_PER_ROUND = 10
+ALL_CARDS = 10 ** 6  # `--draw` without a number
 MAX_DEPTH = 2
 NOISY_ROUNDS_TO_CLOSE = 2
 LABEL_MAX_WORDS = 12
@@ -176,6 +179,11 @@ def save(run_dir: str, state: Dict[str, Any]) -> None:
     if state.get("grid"):
         _atomic_write(_path(run_dir, "grid.html"), page.render(state))
         _atomic_write(_path(run_dir, "list.txt"), grid.names(state))
+        if state["phase"] == 3:
+            os.makedirs(_path(run_dir, "drawings"), exist_ok=True)
+            for name, items in catalog.batches(state).items():
+                _atomic_write(_path(run_dir, "drawings", f"{name}-todo.md"),
+                              catalog.todo_text(state, items))
     if state["phase"] < 4 and not state.get("grid"):  # what exists if the session dies before the report
         _atomic_write(_path(run_dir, "report.provisional.md"), render_provisional(state))
 
@@ -539,8 +547,8 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
                              ("--cells", args.cells, grid.MAX_CELLS)):
         if size is not None and not 1 <= size <= most:
             raise LedgerError(f"{flag} goes from 1 to {most}")
-    if angles and (args.rounds or args.cells or args.want or args.list):
-        raise LedgerError("--rounds, --cells, --want and --list belong to a grid run: "
+    if angles and (args.rounds or args.cells or args.want or args.list or args.draw):
+        raise LedgerError("--rounds, --cells, --want, --list and --draw belong to a grid run: "
                           "leave --angle out")
     try:
         criteria = None if angles else grid.criteria(args.criterion)
@@ -636,7 +644,7 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
         state["grid"] = {
             "planned": args.rounds or rounds, "cells": args.cells or cells, "rounds": [],
             "criteria": criteria, "wanted": [w.strip() for w in args.want if w.strip()],
-            "files_read": [], "now": None}
+            "files_read": [], "now": None, "draw": max(0, args.draw or 0)}
         state["language"], state["title"] = args.language, args.title
         grid.open_round(state)
         known = len(args.known)
@@ -802,7 +810,7 @@ def _next(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
     action = _next_action(state, wave)
     action["do"] = _procedure(state, action)
     if state.get("grid"):
-        role = {"draw": "Agent"}.get(action["action"])
+        role = {"draw": "Agent", "illustrate": "Illustrator"}.get(action["action"])
         now = state["grid"].get("now") or {}
         if not (now.get("checking") and now.get("round") == action.get("round")):  # being checked
             state["grid"]["now"] = role and {
@@ -844,6 +852,10 @@ def _next_action(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
                 return _next_action(state, wave)
         state["phase"] = 3
     if state["phase"] == 3 and state.get("grid"):
+        plan = catalog.batches(state)
+        if plan:
+            return {"action": "illustrate", "batches": list(plan),
+                    "cells": sum(len(items) for items in plan.values())}
         return {"action": "finish", "stop": state["investigations"][0]["stop"]}
     if state["phase"] == 3:
         return {"action": "report", "stop": state["investigations"][0]["stop"]}
@@ -897,6 +909,9 @@ def _procedure(state: Dict[str, Any], action: Dict[str, Any]) -> List[str]:
                 "check_needed false: skip the checker)",
                 f"checker: prompts/checker.md RUN_DIR={run_dir} ROUND={action['round']} "
                 f"MODE={mode} REGULATED={'yes' if state['regulated'] else 'no'}", led]
+    if kind == "illustrate":
+        return [f"one illustrator per batch, in parallel: prompts/illustrate.md RUN_DIR={run_dir} "
+                "BATCH=<name from `batches`>", f"ledger.py drawings {run_dir}"]
     if kind == "finish":
         return [f"ledger.py finalize {run_dir}", "show the page, then say in one line how many "
                 "entries were found, how many per round, and what could not be read"]
@@ -1258,6 +1273,8 @@ def cmd_grid(args: argparse.Namespace) -> Any:
     state = load(args.run_dir)
     if not state.get("grid"):
         raise LedgerError("this run has no grid (it was started with --angle)")
+    if args.draw is not None:
+        return _ask_drawings(args.run_dir, state, args.draw)
     if args.more is not None:
         return _more_rounds(args.run_dir, state, args.more, args.want)
     if not args.finish:
@@ -1269,6 +1286,42 @@ def cmd_grid(args: argparse.Namespace) -> Any:
     result = {"stop": root["stop"], "next": _next(state)}
     save(args.run_dir, state)
     _append_log(args.run_dir, f"- SEARCH ENDED BY THE USER: {root['stop']}")
+    return result
+
+
+def _ask_drawings(run_dir: str, state: Dict[str, Any], count: int) -> Dict[str, Any]:
+    """Cards with a drawing, the best entries first. Also after the end."""
+    if count < 0:
+        raise LedgerError("--draw takes a number of entries, 0 for none")
+    state["grid"]["draw"] = count
+    if state["phase"] == 4 and catalog.due(state):
+        state["phase"] = 3  # the page is delivered again once they are drawn
+    result = {"draw": count, "next": _next(state)}
+    save(run_dir, state)
+    return result
+
+
+def cmd_drawings(args: argparse.Namespace) -> Dict[str, Any]:
+    """Check what the illustrators wrote. A refused drawing is asked for once
+    more, then its card stays without one: drawings never block the page."""
+    state = load(args.run_dir)
+    if not state.get("grid") or state["phase"] != 3 or not catalog.due(state):
+        raise LedgerError("no drawing is due")
+    texts = {}
+    for name in catalog.batches(state):
+        path = _path(args.run_dir, "drawings", f"{name}.md")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                texts[name] = handle.read()
+    if not texts:
+        raise LedgerError("no illustrator wrote its file: run them, or `finalize` without drawings")
+    good, refused = catalog.take(state, texts)
+    for item_id, svg in good.items():
+        _atomic_write(catalog.path_of(args.run_dir, item_id), svg)
+    result = {"drawn": len(good), "refused": refused, "next": _next(state)}
+    save(args.run_dir, state)
+    _append_log(args.run_dir, f"### Drawings: {len(good)} accepted, {len(refused)} refused\n"
+                + "\n".join(f"- {i}: {why}" for i, why in refused.items()))
     return result
 
 
@@ -2563,6 +2616,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="grid run: the question in 70 characters or fewer, as the page shows it")
     p.add_argument("--language", default="en",
                    help="grid run: language of the pages (en or fr; others fall back to en)")
+    p.add_argument("--draw", type=int, nargs="?", const=ALL_CARDS, metavar="N",
+                   help="grid run: a drawing on the cards of the final page, all or the N best")
     p.add_argument("--max-total-rounds", type=int)
     p.add_argument("--max-verifications", type=int)
     p.add_argument("--no-blind", action="store_true")
@@ -2610,9 +2665,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("run_dir")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--more", type=int, metavar="N", help="add N rounds")
+    group.add_argument("--draw", type=int, nargs="?", const=ALL_CARDS, metavar="N",
+                       help="draw the cards of the final page, all or the N best")
     group.add_argument("--finish", action="store_true", help="the user stops here")
     p.add_argument("--want", action="append", default=[], help="given to the next agent")
     p.set_defaults(func=cmd_grid)
+
+    p = sub.add_parser("drawings", help="grid run: check the drawings of the cards")
+    p.add_argument("run_dir")
+    p.set_defaults(func=cmd_drawings)
 
     p = sub.add_parser("fail", help="record a failed role call")
     p.add_argument("run_dir")

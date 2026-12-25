@@ -109,7 +109,7 @@ Then run, for a grid:
 python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive [--object path] \
   [--rounds N --cells N] [--title "..."] [--language fr] [--want "..."] [--list FILE] \
-  [--criterion "name | yes/no question"] ...
+  [--criterion "name | yes/no question"] ... [--draw [N]]
 ```
 
 or, for an angle run:
@@ -131,6 +131,7 @@ It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. 
 |---|---|---|---|
 | agent (grid) | `prompts/draw.md` | `rounds/rNN-candidates.md` | count, and what is still missing |
 | checker (grid) | `prompts/checker.md` | `rounds/rNN-verdicts.json` | counts and rejections |
+| illustrator (grid) | `prompts/illustrate.md` | `drawings/<batch>.md` | count |
 | generator | `prompts/generator.md` | `rounds/rNN-candidates.md` | count and titles |
 | angle-gap generator | `prompts/angle-gap.md` | `rounds/rNN-candidates.md` | count and names |
 | blind generator | `prompts/generator.md` with `BLIND=yes` | `rounds/rNN-candidates.md` | count and titles |
@@ -156,6 +157,7 @@ Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists th
 | action | what you do |
 |---|---|
 | `draw` | the four steps of a round, below. **One draw at a time, never in parallel**: each agent must see everything the previous ones found |
+| `illustrate` | only with `--draw`: one illustrator per batch (`prompts/illustrate.md`), **all in parallel**, then `ledger.py drawings RUN_DIR`. A refused drawing comes back once in the next action |
 | `finish` | `ledger.py finalize RUN_DIR`, then deliver (section 6) |
 | `done` | delivered already |
 
@@ -178,6 +180,8 @@ A round must bring its cells: when some were rejected, the next `draw` belongs t
 **Quality = value × reliability.** Value: 1 improves a detail, 2 changes a choice, 3 avoids a serious error. Reliability: verified 1, probable 0.5, not verified 0.25, refuted 0. Quoted evidence is re-opened when the draw is recorded; evidence that is not there drops the entry to probable. Reasoning alone is never more than probable.
 
 **When it stops.** After the number of rounds given, and only then; the final page follows without a question. The user can stop earlier (`ledger.py grid RUN_DIR --finish`) or ask for more, during the run or after it (`ledger.py grid RUN_DIR --more N`, or `ledger.py extend RUN_DIR --rounds N`): the exclusion list carries over. "Continue" or "encore" without a number is one more round.
+
+**Drawings.** The final page has a catalogue: one card per entry. `--draw` adds a drawing to every card, `--draw 30` to the 30 best. They cost as much as the search: about $0.04 each, so $6 for 150 (10 were measured: $0.42, 94 s). Offer them in the framing message, with that cost, when the entries have a shape one recognises (charts, tools, patterns, mechanisms); do not offer them for flaws or causes. They can be asked for later, even after the end: `ledger.py grid RUN_DIR --draw [N]`, then `next`. Never draw without the user's agreement. Nothing checks that a drawing is accurate: the page says so, and so do you when someone could act on it (a knot, a wiring, a dose).
 
 **Never say that everything was found.** Agents tend to say that little is missing and are wrong: `last_agent_says_missing` is an opinion, never a reason to stop. `new_per_round` is the fact to give: full rounds to the end mean there is more to find.
 
@@ -296,7 +300,7 @@ The verifier role file holds the details. Here is what you must not bend:
 
 ## 6. Report and delivery
 
-**A grid run has no report to write.** `ledger.py finalize RUN_DIR` opens every quoted proof again, then writes the final `grid.html`, the same heatmap where selecting a square shows what the entry is, what to do and the proof, and `list.txt`, everything found with one numbered line per entry. Show the page and give both paths. In the chat, write two or three lines: how many entries, how many new per round, and any source that could not be read (`sources_not_read`), then what to do first when the subject is a set of problems. Never paste the whole list unless asked. On health and regulated topics, send the person to a qualified professional for their own case, and give no dosing advice beyond the official leaflet.
+**A grid run has no report to write.** `ledger.py finalize RUN_DIR` opens every quoted proof again, then writes the final `grid.html` and `list.txt`. The page has two parts: the same heatmap, where selecting a square shows the entry, and below it the **catalogue**, one card per entry (what it is, what to do, the entry it could be confused with and the difference, the proof as a link, and its drawing if asked for), with a search, a filter by category and an order by usefulness, then what was set aside and the sources not read. `list.txt` is, everything found with one numbered line per entry. Show the page and give both paths. In the chat, write two or three lines: how many entries, how many new per round, and any source that could not be read (`sources_not_read`), then what to do first when the subject is a set of problems. Never paste the whole list unless asked. On health and regulated topics, send the person to a qualified professional for their own case, and give no dosing advice beyond the official leaflet.
 
 **An angle run ends with a report.**
 
@@ -333,7 +337,8 @@ RUN_DIR/
   evidence/       copies of chat-only evidence
   rounds/         rNN-candidates.md, rNN-verdicts.json
   verification/   <batch>.json and saved check outputs
-  grid.html       the heatmap of a grid run, live then final
+  grid.html       the heatmap of a grid run, live; at the end, with the catalogue
+  drawings/       <batch>-todo.md, <batch>.md (as written), <id>.svg (checked)
   list.txt        everything found in a grid run, one numbered line each
   status.json, annex.md, report.md, report-<n>.md (earlier reports after a resume)
   report.provisional.md   raw state as of the last save, until the report exists

@@ -6,6 +6,12 @@
 
 *A real `5x30` run on "every type of chart and diagram that exists" (labels translated from French). One block is a category, one square is an entry. Pink is being checked, a white outline was added last, and a lighter square is better proven. Select a square to read it.*
 
+At the end, the same page also holds the **catalogue**: one card per entry, with what it is, the entry it could be confused with, and the proof.
+
+![The catalogue: cards with a drawing, a short description, the closest entry and a link to the proof, under a search box and two filters](assets/catalogue.png)
+
+*Cards of the same run, with the optional drawings.*
+
 ## How it works
 
 You give two numbers: **how many rounds, and how many new cells each round must bring**. `10x30` is 10 rounds of 30, so 300 entries at the end.
@@ -72,6 +78,8 @@ It also starts by itself when you ask for exhaustive coverage: "every cause ofâ€
 
 The `5x30` run shown above took 9 minutes and cost $3.49 at API list prices. A larger size costs more: Claude gives an estimate before it starts.
 
+**Drawings are optional.** Ask for them ("with drawings", "draw the 30 best"), before the run or after it. Agents draw each card and a script lets only plain shapes through; nobody checks that a drawing is accurate, and the page says so. Ten drawings took 94 seconds and cost $0.42, so drawing everything can cost more than the search.
+
 If you give no size, Claude proposes one and waits for your answer. The page is in English, or in French when you ask in French.
 
 ## What enters the grid
@@ -93,7 +101,7 @@ After the number of rounds you gave. Rounds follow one another without a questio
 
 | File | Content |
 |---|---|
-| `grid.html` | the page above: live while the agents work, then for each entry what it is, what to do and the proof |
+| `grid.html` | the page above. During the run, the live heatmap. At the end, the heatmap and the catalogue: search, filter by category, most useful first, what was set aside and the sources that could not be read |
 | `list.txt` | everything found, one numbered line per entry |
 
 <details>
@@ -102,7 +110,7 @@ After the number of rounds you gave. Rounds follow one another without a questio
 - The state lives on disk, and a script applies the rules: the agents answer yes or no, the script keeps, scores and counts.
 - The script re-opens every quoted line of a file before delivery, and downgrades an idea whose proof is gone.
 - A source that could not be read is said on the page, which then never passes for complete.
-- 157 tests: `python3 -m unittest discover -s tests`
+- 163 tests: `python3 -m unittest discover -s tests`
 
 </details>
 
@@ -114,7 +122,7 @@ After the number of rounds you gave. Rounds follow one another without a questio
 skills/exclusion-exploration/
   SKILL.md          the procedure
   prompts/          one file per role
-  scripts/          ledger.py (state), grid.py (rounds, list, score), page.py (heatmap)
+  scripts/          ledger.py (state), grid.py (rounds, list, score), page.py (the page), catalog.py (cards, drawings)
 tests/              unit tests
 evals/              claude plugin eval cases
 ```
