@@ -1,10 +1,10 @@
-"""The calendar heatmap of a grid run: one row per angle, one small square per
-idea, one hue whose intensity says how far the idea is proven.
-The frame is always 10 x 10: the level of the run sets how much of it is filled.
+"""The heatmap of a grid run: one row per category, one small square per entry,
+one hue whose intensity says how far the entry is proven. It has no fixed
+frame: every round adds squares, and new categories add rows.
 
 `live` is grid.html, rewritten at every step: the heatmap, who is working and
-the exclusion list. `final` is report.html: the same heatmap, and the idea of
-the selected cell beside it. Both are one self-contained page.
+what each round brought. `final` is report.html: the same heatmap, and the
+entry of the selected cell beside it. Both are one self-contained page.
 """
 
 from __future__ import annotations
@@ -23,32 +23,32 @@ SECTION_RE = re.compile(r"^#* ?\**(QUESTION|VERDICT|KEY FINDINGS|RULED OUT|TO SE
 CITED_RE = re.compile(r"\b[KU]\d[\d.]*\d\b|\b[KU]\d\b")
 
 TEXT = {
-    "en": {"sum": "Grid {g}: {n} ideas, {v} verified", "angle": "Angle", "grid": "Grid",
-           "other": "Other ideas", "pick": "Select a cell to read the idea.",
+    "en": {"live": "Round {r} of {p}: {n} ideas so far", "sum": "{r} rounds: {n} ideas, {v} verified",
+           "pick": "Select a square to read the idea.",
            "v3": "Verified", "v2": "Probable", "v0": "Not verified", "bl": "Refuted",
-          "on": "Being checked",
-           "why": "Why", "change": "What to do", "proof": "Proof", "more": "Full detail",
+           "on": "Being checked", "nw": "Added last",
+           "why": "What it is", "change": "What to do", "proof": "Proof", "more": "Full detail",
            "first": "Do this first:", "final": "The idea, completed",
-           "now": "Working now", "list": "Exclusion list", "ideas": "{n} ideas",
-           "Orchestrator": "Orchestrator", "gives": "gives the list of ideas already found",
-           "Agent": "Agent", "looks": "looks for ideas on a new angle",
-           "Checker": "Checker", "checks": "checks the ideas: {a}",
-           "wait": "The grid waits for your go-ahead.",
+           "now": "Working now", "list": "Exclusion list", "ideas": "{n} ideas", "round": "Round {r}",
+           "Orchestrator": "Orchestrator", "gives": "gives the list of what is already found",
+           "Agent": "Agent", "looks": "says what is missing: {n} new ideas wanted",
+           "Checker": "Checker", "checks": "compares {n} ideas with the list",
            "budget": "There is probably more to find.",
            "incomplete": "A source could not be read: something may be missing.",
            "failed": "Incomplete: the run failed before the end.",
            "interrupted": "Incomplete: the run was interrupted."},
-    "fr": {"sum": "Grille {g} : {n} idées, dont {v} vérifiées", "angle": "Angle", "grid": "Grille",
-           "other": "Autres idées", "pick": "Touche une case pour lire l’idée.",
+    "fr": {"live": "Tour {r} sur {p} : {n} idées pour l’instant",
+           "sum": "{r} tours : {n} idées, dont {v} vérifiées",
+           "pick": "Touche une case pour lire l’idée.",
            "v3": "Vérifiée", "v2": "Probable", "v0": "Pas vérifiée", "bl": "Réfutée",
-          "on": "En cours de contrôle",
-           "why": "Pourquoi", "change": "Quoi faire", "proof": "Preuve", "more": "Détail complet",
+           "on": "En cours de contrôle", "nw": "Dernier ajout",
+           "why": "Ce que c’est", "change": "Quoi faire", "proof": "Preuve", "more": "Détail complet",
            "first": "À faire en premier :", "final": "L’idée complétée",
            "now": "Au travail maintenant", "list": "Liste d’exclusion", "ideas": "{n} idées",
-           "Orchestrator": "Orchestrateur", "gives": "donne la liste des idées déjà trouvées",
-           "Agent": "Agent", "looks": "cherche des idées sur un nouvel angle",
-           "Checker": "Contrôle", "checks": "contrôle les idées : {a}",
-           "wait": "La grille attend ton accord.",
+           "round": "Tour {r}",
+           "Orchestrator": "Orchestrateur", "gives": "donne la liste de ce qui est déjà trouvé",
+           "Agent": "Agent", "looks": "dit ce qui manque : {n} idées nouvelles à trouver",
+           "Checker": "Contrôle", "checks": "compare {n} idées à la liste",
            "budget": "Il en reste probablement à trouver.",
            "incomplete": "Une source n’a pas pu être lue : il peut manquer des idées.",
            "failed": "Incomplet : l’exploration a échoué avant la fin.",
@@ -70,23 +70,16 @@ def _cell(item: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def heatmap(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Rows and cells of every grid, in the order they were found."""
+    """Categories and their cells, in the order they were found."""
     language = str(state.get("language") or "en")[:2].lower()
-    grids = []
-    for entry in state["grid"]["grids"]:
-        rows, loose = [], []
-        for angle in state["investigations"][0]["angles"]:
-            if angle.get("grid") != entry["n"]:
-                continue
-            cells = [_cell(i) for i in state["items"]
-                     if i["state"] == "kept" and i["angle"] == angle["id"]]
-            if angle["status"] == "filled":
-                rows.append({"name": angle["name"], "cells": cells})
-            else:
-                loose += cells
-        grids.append({"rows": rows, "loose": loose})
-    return {"question": state.get("title") or state["investigations"][0]["question"], "frame": grid.FRAME, "grids": grids, "now": state["grid"].get("now"),
-            "agent": len(state["grid"]["draws"]) + 1,
+    size = state["grid"]
+    turn = {rnd: r["n"] for r in size["rounds"] for rnd in r["draws"]}
+    rows = [{"name": f["name"], "cells": [dict(_cell(i), turn=turn.get(i["round"], 0))
+                                          for i in f["items"]]} for f in grid.families(state)]
+    return {"question": state.get("title") or state["investigations"][0]["question"],
+            "rows": rows, "new": grid.new_per_round(state), "planned": size["planned"],
+            "turn": size["rounds"][-1]["n"], "now": size.get("now"),
+            "agent": state["counters"]["total_rounds"] + 1,
             "lang": language if language in TEXT else "en", "text": TEXT.get(language, TEXT["en"])}
 
 
@@ -134,15 +127,17 @@ h1{font-weight:300;font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0;max-
 h2{font-size:18px;line-height:1.3;margin:0 0 10px;color:var(--sky)}
 p{margin:0}
 .lead{color:var(--soft);max-width:64ch;margin-top:10px}
-.cols{display:grid;grid-template-columns:minmax(0,490px) minmax(0,1fr);gap:clamp(24px,5vw,56px);align-items:start;margin-top:28px}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(24px,5vw,56px);align-items:start;margin-top:28px}
 #sum{font-weight:600;margin-bottom:12px}
-.row{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),26px);gap:4px;align-items:center;margin-bottom:4px}
-.row b{font-weight:400;font-size:14px;line-height:1.3;padding-inline-end:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .q{color:#7f9db8}
-.c{width:26px;height:26px;border-radius:5px;display:block;border:0;padding:0}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:0 10px;align-items:start;margin-bottom:9px}
+.row b{font-weight:400;font-size:14px;line-height:var(--s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row i{font-style:normal;font-size:14px;line-height:var(--s);color:var(--soft);font-variant-numeric:tabular-nums}
+.cells{display:flex;flex-wrap:wrap;gap:4px}
+.c{width:var(--s);height:var(--s);border-radius:4px;display:block;border:0;padding:0}
 button{cursor:pointer;color:#fff;font:inherit}
-.x{background:#12304d}.bl{background:#12304d;box-shadow:inset 0 0 0 2px #46688a}
+.bl{background:#12304d;box-shadow:inset 0 0 0 2px #46688a}
 .v0{background:#24527d}.v2{background:#5a9fd6}.v3{background:#cdeaff}
-.on{background:var(--pink)}
+.on{background:var(--pink)}.nw{box-shadow:0 0 0 1.5px #fff}
 button.c:hover,button.c[aria-pressed=true],button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 #info{color:var(--soft);margin-top:12px;font-size:15px}
 .leg{display:flex;flex-wrap:wrap;gap:6px 16px;padding:0;margin:14px 0 0;list-style:none;font-size:14px;color:var(--soft)}
@@ -159,24 +154,20 @@ button.c:hover,button.c[aria-pressed=true],button:focus-visible{outline:2px soli
 #idea .proof{font-size:14px;color:var(--soft)}
 summary{cursor:pointer;color:var(--soft);font-size:14px}
 details p{font-size:14px;color:var(--soft);margin-top:6px}
-.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
-.tabs:empty{display:none}
-.tabs button{background:none;border:1px solid var(--line);border-radius:3px;padding:5px 12px;font-size:14px}
-.tabs button[aria-pressed=true]{background:#1b4a75}
 #final p{white-space:pre-line;max-width:70ch}#final{margin-top:36px}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr) repeat(var(--n),24px);gap:3px;margin-bottom:3px}.row b{font-size:11.5px;line-height:12px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;padding-inline-end:4px}.row .c{width:24px;height:24px}}
+@media(max-width:480px){.row{grid-template-columns:96px minmax(0,1fr) auto;gap:0 8px}.row b{font-size:12.5px;line-height:1.25;padding-top:2px;white-space:normal}}
 </style></head><body><main>
 <h1 id="q"></h1><p class="lead" id="verdict" hidden></p>
-<div class="cols"><section><div class="tabs" id="tabs"></div><p id="sum"></p><div id="map"></div><p id="info"></p><ul class="leg" id="leg"></ul></section><section id="side" aria-live="polite"></section></div>
+<div class="cols"><section><p id="sum"></p><div id="map"></div><p id="info"></p><ul class="leg" id="leg"></ul></section><section id="side" aria-live="polite"></section></div>
 <section id="final"></section></main>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
 const d=JSON.parse(document.getElementById('data').textContent),T=d.text,R=d.report,N=d.now,$=i=>document.getElementById(i);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 const fill=(s,o)=>s.replace(/\\{(\\w)\\}/g,(_,k)=>o[k]);
-const good=c=>c.kind!=='bl',ideas=g=>[...g.rows.flatMap(r=>r.cells),...g.loose].filter(good);
-document.documentElement.style.setProperty('--n',d.frame);
+const all=d.rows.flatMap(r=>r.cells),good=all.filter(c=>c.kind!=='bl'),turns=d.new.length;
+document.documentElement.style.setProperty('--s',all.length>60?'18px':'26px');
 $('q').textContent=d.question;
 if(R){$('verdict').hidden=false;$('verdict').textContent=[R.verdict,R.action&&T.first+' '+R.action].filter(Boolean).join(' ')}
 const open=(c,b)=>{document.querySelectorAll('#map [aria-pressed=true]').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');
@@ -187,29 +178,21 @@ add(T.why,c.why||c.detail);add(T.change,c.change);add(T.proof,c.proof,'proof');
 box.append(el('h2','',c.title),el('p','st',T[c.kind]),l);
 if(c.detail&&c.why){const m=el('details');m.append(el('summary','',T.more),el('p','',c.detail));box.append(m)}
 $('side').replaceChildren(box)};
-const draw=(v,first)=>{const g=d.grids[v],last=v===d.grids.length-1,n=ideas(g);
-$('sum').textContent=fill(T.sum,{g:v+1,n:n.length,v:n.filter(c=>c.kind==='v3').length});
-const m=$('map');m.replaceChildren();const seen=new Set();
-const row=(name,cells,o={})=>{const r=el('div','row');const nm=el('b',o.q?'q':'',name);nm.title=name;r.append(nm);
-for(let j=0;j<d.frame;j++){const c=cells[j];
-if(c){const b=el('button','c '+c.kind);b.type='button';b.title=c.title;b.setAttribute('aria-label',`${c.title}. ${T[c.kind]}`);b.setAttribute('aria-pressed','false');
-b.onclick=()=>{open(c,b);if(R&&innerWidth<=760)$('side').scrollIntoView({block:'nearest'})};seen.add(c.kind);r.append(b);if(first&&c.id===first)open(c,b)}
-else if(o.work&&o.work[j]!==undefined){const s=el('span','c on');s.title=o.work[j];seen.add('on');r.append(s)}
-else r.append(el('span','c x'))}
-m.append(r)};
-g.rows.forEach(r=>row(r.name,r.cells));let k=g.rows.length;
-if(last&&N&&N.titles&&k<d.frame){row(N.angle,[],{work:N.titles});k++}
-for(;k<d.frame;k++)row(`${T.angle} ${k+1}`,[],{q:1});
-for(let i=0;i<g.loose.length;i+=d.frame)row(i?'':T.other,g.loose.slice(i,i+d.frame));
-$('info').textContent=T.pick+(R&&R.notice&&T[R.notice]?' '+T[R.notice]:'');
-$('leg').replaceChildren(...['v0','v2','v3','bl','on'].filter(x=>x[0]==='v'||seen.has(x)).map(x=>{const l=el('li');l.append(el('span','c '+x),T[x]);return l}));
-[...$('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===v))};
-if(d.grids.length>1)d.grids.forEach((_,i)=>{const b=el('button','',`${T.grid} ${i+1}`);b.type='button';b.onclick=()=>draw(i);$('tabs').append(b)});
-if(R){const v=Math.max(0,d.grids.findIndex(g=>ideas(g).some(c=>c.id===R.best)));draw(v,R.best);if(R.final)$('final').append(el('h2','',T.final),el('p','',R.final))}
-else{draw(d.grids.length-1);const s=$('side'),w=el('ul','list'),x=el('ul','list'),check=N&&N.role==='Checker';let total=0;
-s.append(el('h2','',T.now));
-if(N)[['Orchestrator',T.gives,0],['Agent',T.looks,!check],['Checker',fill(T.checks,{a:N.angle||'…'}),check]].forEach(([a,t,on])=>{const l=el('li',on?'now':'');l.append(el('b','',a==='Agent'?`${T.Agent} ${d.agent}`:T[a]),t);w.append(l)});else w.append(el('li','',T.wait));
-d.grids.forEach(g=>[...g.rows,...(g.loose.length?[{name:T.other,cells:g.loose}]:[])].forEach(r=>{total+=r.cells.length;const l=el('li','two');l.append(el('span','',r.name),el('span','',r.cells.length));x.append(l)}));
-const big=el('p','',fill(T.ideas,{n:total}));big.id='big';s.append(w,el('h2','',T.list),big,x)}
+$('sum').textContent=R?fill(T.sum,{r:turns,n:good.length,v:good.filter(c=>c.kind==='v3').length}):fill(T.live,{r:d.turn,p:d.planned,n:good.length});
+const seen=new Set(),work=(N&&N.checking)||[],rows=d.rows.map(r=>({name:r.name,cells:r.cells,work:[]}));
+work.forEach(([f,t])=>{let r=rows.find(r=>r.name.toLowerCase()===f.toLowerCase());if(!r)rows.push(r={name:f,cells:[],work:[]});r.work.push(t)});
+rows.forEach(({name,cells,work:mine})=>{const r=el('div','row'),nm=el('b','',name),box=el('div','cells');nm.title=name;
+cells.forEach(c=>{const fresh=!R&&!work.length&&c.turn===turns&&turns>1,b=el('button','c '+c.kind+(fresh?' nw':''));b.type='button';b.title=c.title;b.setAttribute('aria-label',`${c.title}. ${T[c.kind]}`);b.setAttribute('aria-pressed','false');
+b.onclick=()=>{open(c,b);if(R&&innerWidth<=760)$('side').scrollIntoView({block:'nearest'})};seen.add(c.kind);if(fresh)seen.add('nw');box.append(b);if(R&&c.id===R.best)open(c,b)});
+mine.forEach(t=>{const s=el('span','c on');s.title=t;seen.add('on');box.append(s)});
+r.append(nm,box,el('i','',cells.length+mine.length));$('map').append(r)});
+$('info').textContent=all.length?T.pick+(R&&R.notice&&T[R.notice]?' '+T[R.notice]:''):'';
+$('leg').replaceChildren(...['v0','v2','v3','bl','nw','on'].filter(x=>seen.has(x)).map(x=>{const l=el('li');l.append(el('span','c '+x),T[x]);return l}));
+if(R){if(R.final)$('final').append(el('h2','',T.final),el('p','',R.final))}
+else{const s=$('side'),w=el('ul','list'),x=el('ul','list'),check=N&&N.role==='Checker';
+if(N&&(N.role==='Agent'||check)){s.append(el('h2','',T.now));
+[['Orchestrator',T.gives,0],['Agent',fill(T.looks,{n:N.cells??work.length}),!check],['Checker',fill(T.checks,{n:check?work.length:N.cells}),check]].forEach(([a,t,on])=>{const l=el('li',on?'now':'');l.append(el('b','',a==='Agent'?`${T.Agent} ${d.agent}`:T[a]),t);w.append(l)});s.append(w)}
+d.new.forEach((n,i)=>{const l=el('li','two');l.append(el('span','',fill(T.round,{r:i+1})),el('span','','+'+n));x.append(l)});
+const big=el('p','',fill(T.ideas,{n:all.length}));big.id='big';s.append(el('h2','',T.list),big,x)}
 }</script></body></html>
 """

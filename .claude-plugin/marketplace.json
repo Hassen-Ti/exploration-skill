@@ -9,8 +9,8 @@
     {
       "name": "exclusion-exploration",
       "source": "./",
-      "description": "Exhaustive, duplicate-free exploration that fills a live grid: one fresh agent per angle, a few new ideas each, every idea scored, and a short report of verified insights.",
-      "version": "3.6.1"
+      "description": "Asks \"what is missing?\" round after round and never adds the same thing twice. Give the rounds and the new cells per round (10x30): each round, a fresh agent brings what is not on the exclusion list, a script and a checker compare, and a live heatmap grows. Ends in a page of scored entries.",
+      "version": "4.0.0"
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "name": "exclusion-exploration",
-  "version": "3.6.1",
-  "description": "Exhaustive, duplicate-free exploration of causes, flaws, risks, options or gaps. Fresh subagents take turns, each with a new angle and ideas nobody had, and fill a live grid. A checker scores each idea (value x reliability), and a script decides when to stop and builds a page of scored ideas, best first.",
+  "version": "4.0.0",
+  "description": "Asks \"what is missing?\" round after round and never adds the same thing twice. Give the rounds and the new cells per round (10x30): each round, a fresh agent brings what is not on the exclusion list, a script and a checker compare, and a live heatmap grows. Ends in a page of scored entries.",
   "author": {
     "name": "Hassen-Ti",
     "url": "https://github.com/Hassen-Ti"

@@ -1,50 +1,56 @@
-"""Grid runs: sampling without replacement with a quality score per idea.
+"""Grid runs: sampling without replacement, in rounds.
 
-One draw = one fresh agent, one angle nobody took yet, at most `cells` ideas.
-What was drawn never comes back: kept and rejected ideas both stay on the
-exclusion list. A checker answers five yes/no criteria for each idea and this
-module, not the model, turns the answers into a decision and a score:
+Two numbers drive a run: how many rounds, and how many new cells each round
+must bring. A round asks a fresh agent "what is missing from this list?",
+compares the answer with the exclusion list, adds what is accepted, and asks
+again for what is still missing. Categories and cells pile up, so the heatmap
+grows from round to round.
+
+Nothing drawn comes back. The name of every entry, kept or rejected, is
+compared here with the whole list; a checker then catches the same idea in
+other words and answers five yes/no criteria. This module, not the model,
+turns the answers into a decision and a score:
 
     quality = value (1 to 3) x reliability (1, 0.5, 0.25 or 0)
 
-An idea that fails one criterion scores 0 and is rejected. The yield of the
-last draws decides when to propose stopping. ledger.py owns the state, the
-file locks and the commands; this module holds the rules, page.py the pages.
+ledger.py owns the state, the file locks and the commands; this module holds
+the rules, page.py the pages.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Tuple
+import unicodedata
+from typing import Any, Dict, List, Optional
 
-MIN_SIZE, MAX_SIZE = 3, 10
-FRAME = 10           # the grid shown is always FRAME x FRAME; the level sets how much is filled
-LEVELS = {"quick": (4, 3), "standard": (10, 10)}  # angles x ideas filled; else "custom"
+LEVELS = {"quick": (2, 6), "standard": (10, 30)}  # rounds x new cells per round; else "custom"
+MAX_ROUNDS, MAX_CELLS = 100, 50
+MAX_DRAWS = 3        # agents one round may use to bring its cells
 
-# Criterion -> code given to an idea that fails it. Order matters: the first
+# Criterion -> code given to an entry that fails it. Order matters: the first
 # failed criterion names the rejection.
 CRITERIA = (("precise", "VAGUE"), ("new", "DUP"), ("specific", "GENERIC"),
             ("grounded", "UNGROUNDED"), ("useful", "USELESS"))
 REJECT_CODES = {code for _, code in CRITERIA if code != "DUP"}
 
-# No "assessed" here: an idea backed by reasoning alone is probable at best.
+# No "assessed" here: an entry backed by reasoning alone is probable at best.
 CHECK_STATUSES = {"confirmed", "absent-confirmed", "consistent", "unverified", "refuted"}
 RELIABILITY = {"confirmed": 1.0, "absent-confirmed": 1.0, "assessed": 1.0,
                "consistent": 0.5, "refuted": 0.0, "assessed-no": 0.0}
 UNVERIFIED_WEIGHT = 0.25
-MAX_VALUE = 3
-# An idea is a card read in about 15 seconds: characters asked for each field.
+# An entry is a card read in about 15 seconds: characters asked for each field.
 # A field up to SLACK longer passes, so a batch is not redone for three letters.
-CARD = {"label": 60, "why": 160, "change": 90}
+CARD = {"family": 24, "label": 60, "why": 160, "change": 90}
 SLACK = 1.25
-MIN_SOLID = 3        # an angle with fewer valid ideas is too weak for a row (see min_solid)
-WINDOW = 5           # draws the yield is measured on
-LOW_YIELD = 0.10     # share of the best possible score below which to stop
-EXTRA_DRAWS = 0.5    # weak angles allowed per grid, as a share of its rows
 
-ANGLE_RE = re.compile(r"^[\s>*_-]*Angle[*_]*:[*_]*\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
+LEFT_RE = re.compile(r"^[\s>*_-]*Missing[*_]*:[*_]*\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
+LIST_RE = re.compile(r"^[\s>*_-]*List read[*_]*:[*_]*\s*(\d+)\s*/\s*(\d+)", re.MULTILINE | re.IGNORECASE)
 FILES_RE = re.compile(r"^[\s>*_-]*Files read[*_]*:[*_]*\s*(.*?)\s*$", re.MULTILINE | re.IGNORECASE)
 TITLE_RE = re.compile(r"^##\s+(C\d+\.\d+)[ \t]*(.*?)\s*$", re.MULTILINE)
+FIELD_RE = re.compile(r"^[ \t]*[-*][ \t]*\**(Category|Idea|Change|Where|Grounds|Detail)\**:\**[ \t]*",
+                      re.MULTILINE | re.IGNORECASE)
+FIELDS = {"category": "family", "idea": "why", "change": "change", "where": "location",
+          "grounds": "grounds", "detail": "item"}
 ZERO_RE = re.compile(r"ZERO\s+ITEMS", re.IGNORECASE)
 
 
@@ -66,11 +72,6 @@ def valid(item: Dict[str, Any]) -> bool:
     return item["state"] == "kept" and RELIABILITY.get(status_of(item), 1) > 0
 
 
-def min_solid(state: Dict[str, Any]) -> int:
-    """Valid ideas an angle needs to fill a row: 3, or half of a short row."""
-    return min(MIN_SOLID, (state["grid"]["cells"] + 1) // 2)
-
-
 def decide(check: Dict[str, Any]) -> str:
     """KEEP, or the code of the first criterion answered no."""
     for name, code in CRITERIA:
@@ -79,27 +80,28 @@ def decide(check: Dict[str, Any]) -> str:
     return "KEEP"
 
 
-def shape_problem(check: Dict[str, Any], label_max: int) -> Optional[str]:
+def size_problem(entry: Dict[str, Any]) -> Optional[str]:
+    """Which field of a card is missing or too long, or None."""
+    for key, size in CARD.items():
+        text = str(entry.get(key) or "")
+        if not text.strip() and key != "change":  # a plain list of things changes nothing
+            return f"{key} is empty"
+        if len(text) > size * SLACK:
+            return f"{key} has {len(text)} characters: rewrite it in {size}"
+    return None
+
+
+def shape_problem(check: Dict[str, Any]) -> Optional[str]:
     """Why a check cannot be used, or None."""
     answers = check.get("criteria")
     if not isinstance(answers, dict) or any(
             not isinstance(answers.get(name), bool) for name, _ in CRITERIA):
         return "criteria must answer true or false to " + ", ".join(n for n, _ in CRITERIA)
     if decide(check) != "KEEP":
-        return None if str(check.get("reason") or "").strip() else "a rejected idea needs a reason"
-    label = str(check.get("label") or "")
-    if not label or len(label.split()) > label_max:
-        return f"label must have 1 to {label_max} words"
-    for key, why in (("swap_test", "why the idea is false for another subject"),
-                     ("change", "what one would do differently")):
-        if not str(check.get(key) or "").strip():
-            return f"{key} is empty: say {why}, or answer the criterion no"
-    if not str(check.get("why") or "").strip():
-        return "why is empty: say how the problem or the proposal works"
-    for key, size in CARD.items():
-        if len(str(check[key])) > size * SLACK:
-            return (f"{key} has {len(str(check[key]))} characters: rewrite it in {size}, "
-                    "the details go in item")
+        return None if str(check.get("reason") or "").strip() else "a rejected entry needs a reason"
+    problem = size_problem(check)
+    if problem:
+        return problem
     if check.get("value") not in (1, 2, 3):
         return "value must be 1, 2 or 3 (0 is a rejection)"
     if check.get("status") not in CHECK_STATUSES:
@@ -110,88 +112,123 @@ def shape_problem(check: Dict[str, Any], label_max: int) -> Optional[str]:
     return None
 
 
+# --- the exclusion list ----------------------------------------------------
+
+
+def key_of(name: str) -> str:
+    """A name without case, accents, punctuation or plural, for comparison."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(name)) if not unicodedata.combining(c))
+    words = re.findall(r"\w+", plain.casefold())
+    return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words)
+
+
+def listed(state: Dict[str, Any]) -> Dict[str, str]:
+    """Every name already drawn, kept or rejected, and the id that holds it."""
+    out: Dict[str, str] = {}
+    for item in state["items"]:
+        key = key_of(item["label"])
+        if key:
+            out.setdefault(key, item["id"])
+    return out
+
+
+def repeats(state: Dict[str, Any], entries: List[Dict[str, Any]]) -> Dict[str, str]:
+    """Entries whose name is already on the list, or twice in this batch."""
+    seen, out = listed(state), {}
+    for entry in entries:
+        key = key_of(entry["label"])
+        if key in seen:
+            out[entry["id"]] = seen[key]
+        elif key:
+            seen[key] = entry["id"]
+    return out
+
+
 # --- the candidates file ---------------------------------------------------
 
 
+def _fields(block: str) -> Dict[str, str]:
+    marks = list(FIELD_RE.finditer(block))
+    ends = [m.start() for m in marks[1:]] + [len(block)]
+    return {FIELDS[m.group(1).lower()]: block[m.end():end].strip() for m, end in zip(marks, ends)}
+
+
 def parse_draw(text: str, files: List[str]) -> Dict[str, Any]:
-    """Angle, titles and files read, from the generator's output."""
-    match = ANGLE_RE.search(text)
-    name, _, scope = (match.group(1) if match else "").partition("|")
-    listed = FILES_RE.search(text)
-    names = [n.strip(" `*") for n in re.split(r"[;,]", listed.group(1))] if listed else []
-    return {"angle": name.strip(" `*"), "scope": scope.strip(),
-            "titles": TITLE_RE.findall(text), "zero": bool(ZERO_RE.search(text)),
+    """The entries, what the agent read and what it says is still missing."""
+    heads = list(TITLE_RE.finditer(text))
+    ends = [h.start() for h in heads[1:]] + [len(text)]
+    entries = [dict(_fields(text[h.end():end]), id=h.group(1), label=h.group(2))
+               for h, end in zip(heads, ends)]
+    named = FILES_RE.search(text)
+    names = [n.strip(" `*") for n in re.split(r"[;,]", named.group(1))] if named else []
+    left, read = LEFT_RE.search(text), LIST_RE.search(text)
+    return {"entries": entries, "zero": bool(ZERO_RE.search(text)),
+            "missing": left.group(1)[:80] if left else "",
+            "list_read": tuple(int(n) for n in read.groups()) if read else None,
             "files": [f for f in files if f in names]}
 
 
 def draw_problem(state: Dict[str, Any], rnd: str, draw: Dict[str, Any]) -> Optional[str]:
-    """Why the generator must be run again, or None."""
-    titles, cells = draw["titles"], state["grid"]["cells"]
-    ids = [c for c, _ in titles]
-    if not titles:
+    """Why the agent must correct its file, or None. Every faulty entry is
+    named at once, so that one correction is enough."""
+    entries, cells = draw["entries"], cells_missing(state)
+    ids = [e["id"] for e in entries]
+    read = draw["list_read"]
+    if read is None or read[0] < read[1]:
+        return ("`List read: <lines>/<lines>` must show that exclusions.md was read whole, got "
+                + (f"{read[0]}/{read[1]}" if read else "no such line"))
+    if not entries:
         return None if draw["zero"] else ("no `## CNN.n` header and no ZERO ITEMS line: "
                                           "the file is malformed")
-    if len(titles) > cells:
-        return f"{len(titles)} ideas: the agent must stop at {cells}"
+    if len(entries) > cells:
+        return f"{len(entries)} entries: the agent must stop at {cells}"
     if len(set(ids)) != len(ids) or any(
             not c.startswith((f"C{rnd}.", f"C{int(rnd)}.")) for c in ids):
-        return f"idea ids must be distinct and start with C{rnd}."
-    if not draw["angle"]:
-        return "no `Angle: name | scope` line"
-    taken = next((a for a in state["investigations"][0]["angles"]
-                  if a["name"].strip().lower() == draw["angle"].lower()), None)
-    if taken:
-        return f"angle {draw['angle']!r} is already taken ({taken['id']}): pick another one"
-    return None
+        return f"entry ids must be distinct and start with C{rnd}."
+    faults = [f"{e['id']}: {size_problem(e)}" for e in entries if size_problem(e)]
+    return "; ".join(faults) or None
 
 
-# --- progress and stop rule ------------------------------------------------
+# --- rounds ----------------------------------------------------------------
 
 
-def rows_filled(state: Dict[str, Any], n: Optional[int] = None) -> int:
-    n = n or len(state["grid"]["grids"])
-    return sum(1 for a in state["investigations"][0]["angles"]
-               if a.get("grid") == n and a["status"] == "filled")
+def open_round(state: Dict[str, Any]) -> None:
+    rounds = state["grid"]["rounds"]
+    rounds.append({"n": len(rounds) + 1, "draws": [], "closed": False, "missing": ""})
 
 
-def draw_scores(state: Dict[str, Any]) -> List[Tuple[float, int]]:
-    """(quality, valid ideas) of each draw that could read, oldest first."""
-    out = []
-    for rnd in state["grid"]["draws"]:
-        items = [i for i in state["items"] if i["round"] == rnd]
-        out.append((sum(quality(i) for i in items), sum(valid(i) for i in items)))
-    return out
+def brought(state: Dict[str, Any], entry: Dict[str, Any]) -> int:
+    """New cells a round added."""
+    return sum(1 for i in state["items"] if i["round"] in entry["draws"] and valid(i))
 
 
-def best_score(state: Dict[str, Any]) -> int:
-    return state["grid"]["cells"] * MAX_VALUE
+def cells_missing(state: Dict[str, Any]) -> int:
+    """Cells the current round still has to bring."""
+    grid = state["grid"]
+    return max(0, grid["cells"] - brought(state, grid["rounds"][-1]))
 
 
-def recent_yield(state: Dict[str, Any]) -> Optional[float]:
-    scores = draw_scores(state)[-WINDOW:]
-    return sum(q for q, _ in scores) / WINDOW if len(scores) == WINDOW else None
+def after_draw(state: Dict[str, Any], rnd: str, added: int, missing: str) -> Dict[str, Any]:
+    """Count a draw in its round. The round closes when it is full, when an
+    agent finds nothing new, or after MAX_DRAWS agents: a short round is a
+    fact to show, never a gap to pad. The next round opens at once."""
+    grid = state["grid"]
+    current = grid["rounds"][-1]
+    current["draws"].append(rnd)
+    current["missing"] = missing
+    current["closed"] = (not cells_missing(state) or not added
+                         or len(current["draws"]) >= MAX_DRAWS)
+    if current["closed"] and current["n"] < grid["planned"]:
+        open_round(state)
+    return current
 
 
-def low_yield(state: Dict[str, Any]) -> bool:
-    """The last WINDOW draws bring too little, and the user has not already
-    chosen to go on since."""
-    if len(state["grid"]["draws"]) - state["grid"]["asked_at"] < WINDOW:
-        return False
-    mean = recent_yield(state)
-    return mean is not None and mean < LOW_YIELD * best_score(state)
+def new_per_round(state: Dict[str, Any]) -> List[int]:
+    return [brought(state, r) for r in state["grid"]["rounds"] if r["draws"]]
 
 
-def remaining(state: Dict[str, Any]) -> str:
-    """Removal estimate: two equal blocks of draws without replacement that
-    bring n1 then n2 new ideas leave about n2^2 / (n1 - n2) to find. Hard
-    ideas are drawn less often, so it is a floor, never a total."""
-    counts = [n for _, n in draw_scores(state)]
-    if len(counts) < 2 * WINDOW:
-        return f"not measured (needs {2 * WINDOW} draws)"
-    first, last = sum(counts[-2 * WINDOW:-WINDOW]), sum(counts[-WINDOW:])
-    if last >= first:
-        return "not measured (new ideas are not slowing down)" if last else "at least 0 more"
-    return f"at least {round(last * last / (first - last))} more"
+def yields(state: Dict[str, Any]) -> str:
+    return ", ".join(str(n) for n in new_per_round(state)) or "none"
 
 
 def readable_files(state: Dict[str, Any]) -> List[str]:
@@ -204,48 +241,26 @@ def unread_files(state: Dict[str, Any]) -> List[str]:
 
 
 def stop_reason(state: Dict[str, Any]) -> str:
-    """The stop to record when the run ends now. A low yield is a saturation
-    only if everything was read; a full grid alone proves nothing."""
-    mean = recent_yield(state)
-    n = len(state["grid"]["grids"])
-    if mean is None or mean >= LOW_YIELD * best_score(state):
-        return f"budget ({n} grid(s), more to find)"
+    """The stop to record when the run ends now. Rounds that were still
+    bringing cells prove that there is more to find."""
+    counts, planned = new_per_round(state), state["grid"]["planned"]
+    if not counts or counts[-1]:
+        return f"budget ({len(counts)} of {planned} rounds)"
     if unread_files(state):
         return "incomplete (files not read)"
-    return "saturation (low yield)"
-
-
-def draw_limit(state: Dict[str, Any]) -> int:
-    """Draws allowed from now on in a grid: its rows, room for weak angles,
-    and never fewer than the yield needs to be measured."""
-    rows = state["grid"]["rows"]
-    return state["counters"]["total_rounds"] + max(WINDOW, rows + int(rows * EXTRA_DRAWS))
-
-
-def open_grid(state: Dict[str, Any]) -> int:
-    grids = state["grid"]["grids"]
-    grids.append({"n": len(grids) + 1, "limit": draw_limit(state)})
-    return len(grids)
+    return "saturation (the last round found nothing new)"
 
 
 def schedule(state: Dict[str, Any], rnd: str) -> Dict[str, Any]:
-    """The next draw, or `grid-done` with its reason. The caller decides
-    whether a finished grid needs the user's go-ahead."""
+    """The next draw, or `rounds-done`."""
     grid = state["grid"]
-    n = len(grid["grids"])
-    reason = None
-    if rows_filled(state) >= grid["rows"]:
-        reason = "grid full"
-    elif low_yield(state) and not grid["wanted"]:
-        reason = "low yield"
-    elif state["counters"]["total_rounds"] >= grid["grids"][-1]["limit"]:
-        reason = "draw limit (too many weak angles)"
-    if reason:
-        return {"action": "grid-done", "grid": n, "reason": reason}
-    action = {"action": "draw", "round": rnd, "grid": n, "row": rows_filled(state) + 1,
-              "max_items": grid["cells"]}
+    current = grid["rounds"][-1]
+    if current["closed"]:
+        return {"action": "rounds-done"}
+    action = {"action": "draw", "round": rnd, "grid_round": f"{current['n']} of {grid['planned']}",
+              "cells": cells_missing(state)}
     if grid["wanted"]:
-        action["angle"] = grid["wanted"][0]
+        action["want"] = grid["wanted"][0]
     if unread_files(state):
         action["files_never_read"] = len(unread_files(state))
     return action
@@ -257,37 +272,35 @@ MARK = {"confirmed": "#", "absent-confirmed": "#", "assessed": "#", "consistent"
         "refuted": "x", "assessed-no": "x"}
 
 
+def families(state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Categories in the order they appeared, each with its kept entries."""
+    out = []
+    for angle in state["investigations"][0]["angles"]:
+        items = [i for i in state["items"] if i["state"] == "kept" and i["angle"] == angle["id"]]
+        if items:
+            out.append({"name": angle["name"], "items": items})
+    return out
+
+
 def summary(state: Dict[str, Any]) -> Dict[str, Any]:
     grid, files = state["grid"], readable_files(state)
-    mean = recent_yield(state)
-    return {"size": f"{grid['rows']} x {grid['cells']}", "grids": len(grid["grids"]),
-            "rows_filled": rows_filled(state),
-            "draws": len(grid["draws"]),
-            "ideas": sum(valid(i) for i in state["items"]),
+    drawn = [r for r in grid["rounds"] if r["draws"]]
+    return {"rounds": f"{sum(r['closed'] for r in drawn)} of {grid['planned']}",
+            "cells_per_round": grid["cells"],
+            "cells": sum(valid(i) for i in state["items"]),
+            "new_per_round": yields(state),
+            "last_agent_says_missing": drawn[-1]["missing"] if drawn else "",
+            "categories": {f["name"]: len(f["items"]) for f in families(state)},
             "quality": round(sum(quality(i) for i in state["items"]), 2),
-            "yield_last_draws": None if mean is None else
-            f"{mean:.1f} of {best_score(state)} (stop is proposed below "
-            f"{LOW_YIELD * best_score(state):g})",
-            "remaining": remaining(state),
             "files_read": f"{len(files) - len(unread_files(state))}/{len(files)}",
             "files_not_read": unread_files(state)}
 
 
 def render_text(state: Dict[str, Any]) -> str:
     """The heatmap for a plain terminal."""
-    out, cells = [], state["grid"]["cells"]
-    for entry in state["grid"]["grids"]:
-        out.append(f"Grid {entry['n']}")
-        rows: List[Tuple[str, List[Dict[str, Any]]]] = []
-        loose: List[Dict[str, Any]] = []
-        for angle in (a for a in state["investigations"][0]["angles"] if a.get("grid") == entry["n"]):
-            found = [i for i in state["items"] if i["state"] == "kept" and i["angle"] == angle["id"]]
-            if angle["status"] == "filled":
-                rows.append((angle["name"], found))
-            else:
-                loose += found
-        for name, found in rows + ([("(loose ideas)", loose)] if loose else []):
-            marks = "".join(MARK.get(status_of(i), ".") for i in found).ljust(cells, "-").ljust(FRAME)
-            out.append(f"  {name[:28]:28} {marks}  {sum(quality(i) for i in found):g}")
-    out.append("# verified   + probable   . not verified   x refuted   - nothing more found   | quality")
+    out = [f"Rounds {summary(state)['rounds']}, new cells per round: {yields(state)}"]
+    for family in families(state):
+        marks = "".join(MARK.get(status_of(i), ".") for i in family["items"])
+        out.append(f"  {family['name'][:28]:28} {marks}  {len(family['items'])}")
+    out.append("# verified   + probable   . not verified   x refuted")
     return "\n".join(out)

@@ -11,14 +11,14 @@ Standard library only, Python 3.8+. State lives in ``<run_dir>/state.json``;
 every write is atomic (temp file + rename). A refused command exits with
 status 2 and changes nothing.
 
-Two kinds of run. A grid run (`init` without --angle, the default) draws one
-fresh agent at a time: it picks an angle nobody took and brings up to 10
-ideas, a checker scores them, and the grid fills up (see grid.py):
-  ledger.py init RUN_DIR --mode explore --question "..."
+Two kinds of run. A grid run (`init` without --angle, the default) is a number
+of rounds, each bringing a number of new cells: a fresh agent says what is
+missing from the list, a checker compares, and the grid grows (see grid.py):
+  ledger.py init RUN_DIR --mode explore --question "..." --rounds 10 --cells 30
   ledger.py next RUN_DIR          -> {"action": "draw", "round": "01", ...}
-  ledger.py fill RUN_DIR          -> shows the new ideas on the grid, unchecked
+  ledger.py fill RUN_DIR          -> drops the names already listed, shows the rest
   ledger.py record RUN_DIR        -> applies the checks, scores, next step
-  ledger.py grid RUN_DIR [--next | --finish]   -> after "grid-done"
+  ledger.py grid RUN_DIR [--more N | --finish]   -> more rounds, or stop here
 
 An angle run (`init` with --angle, frozen angles, several rounds each):
   ledger.py init RUN_DIR --mode explore --question "..." --angle "name | scope" ...
@@ -152,6 +152,9 @@ def load(run_dir: str) -> Dict[str, Any]:
     if state.get("schema") != SCHEMA_VERSION:
         raise LedgerError(f"state schema {state.get('schema')} is not "
                           f"{SCHEMA_VERSION}: use the ledger of that version")
+    if state.get("grid") and "rounds" not in state["grid"]:
+        raise LedgerError("this run was started by version 3, whose grids had one angle per "
+                          "row: finish it with that version, or start a new run")
     state["run_dir"] = os.path.abspath(run_dir)  # where it is now, even if moved
     return state
 
@@ -483,19 +486,12 @@ def schedule(state: Dict[str, Any], offset: int = 0) -> Dict[str, Any]:
 
 
 def _schedule_grid(state: Dict[str, Any], inv: Dict[str, Any]) -> Dict[str, Any]:
-    """Next draw of a grid run. A finished grid waits for the user, unless
-    more grids were asked for in advance or nobody is there to answer."""
+    """Rounds follow one another without a question: the user gave their number."""
     action = grid.schedule(state, _round_id(state))
-    if action["action"] != "grid-done":
+    if action["action"] == "draw":
         return action
-    low = action["reason"] == "low yield"
-    if not low and len(state["grid"]["grids"]) < state["grid"]["planned"]:
-        grid.open_grid(state)
-        return grid.schedule(state, _round_id(state))
-    if state.get("presence") == "headless":
-        _set_stop(inv, grid.stop_reason(state))
-        return {"action": "phase-1-done", "stop": inv["stop"]}
-    return dict(action, **grid.summary(state))
+    _set_stop(inv, grid.stop_reason(state))
+    return {"action": "phase-1-done", "stop": inv["stop"]}
 
 
 def _wave_entry(state: Dict[str, Any], inv: Dict[str, Any], rnd: str,
@@ -537,21 +533,21 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
     if angles and not 3 <= len(angles) <= 10:
         raise LedgerError("give 3 to 10 starting angles (--angle 'name | scope'), or "
                           "none at all for a grid run")
-    for size in (args.rows, args.cells):
-        if size is not None and not grid.MIN_SIZE <= size <= grid.MAX_SIZE:
-            raise LedgerError(f"--rows and --cells go from {grid.MIN_SIZE} to {grid.MAX_SIZE}")
-    if angles and (args.rows or args.cells or args.grids or args.want_angle):
-        raise LedgerError("--rows, --cells, --grids and --want-angle belong to a grid run: "
-                          "leave --angle out")
+    for flag, size, most in (("--rounds", args.rounds, grid.MAX_ROUNDS),
+                             ("--cells", args.cells, grid.MAX_CELLS)):
+        if size is not None and not 1 <= size <= most:
+            raise LedgerError(f"{flag} goes from 1 to {most}")
+    if angles and (args.rounds or args.cells or args.want):
+        raise LedgerError("--rounds, --cells and --want belong to a grid run: leave --angle out")
     if len({n.lower() for n, _ in angles}) != len(angles):
         raise LedgerError("angle names must be distinct")
     level = args.profile
     if not angles:
-        if args.rows or args.cells:
+        if args.rounds or args.cells:
             level = "custom"
         elif level not in grid.LEVELS:
-            raise LedgerError("a grid is quick (4 x 3), standard (10 x 10) or the size you "
-                              "give with --rows and --cells; deep belongs to an angle run")
+            raise LedgerError("a grid is quick (2 rounds x 6 cells), standard (10 x 30) or what "
+                              "you give with --rounds and --cells; deep belongs to an angle run")
     for sub in ("object", "rounds", "verification", "evidence"):
         os.makedirs(_path(run_dir, sub), exist_ok=True)
 
@@ -626,14 +622,13 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
               + (1 if budget["blind_draw"] else 0))
     warning = None
     if not angles:
-        rows, cells = grid.LEVELS.get(level, grid.LEVELS["standard"])
+        rounds, cells = grid.LEVELS.get(level, grid.LEVELS["standard"])
         state["grid"] = {
-            "rows": args.rows or rows, "cells": args.cells or cells,
-            "planned": args.grids or 1, "grids": [], "draws": [], "asked_at": 0,
-            "wanted": [w.strip() for w in args.want_angle if w.strip()],
+            "planned": args.rounds or rounds, "cells": args.cells or cells, "rounds": [],
+            "wanted": [w.strip() for w in args.want if w.strip()],
             "files_read": [], "now": None}
         state["language"], state["title"] = args.language, args.title
-        grid.open_grid(state)
+        grid.open_round(state)
     elif needed > root["round_limit"]:
         warning = (f"this budget ({root['round_limit']} divergence rounds) cannot reach "
                    f"saturation with {len(angles)} angles x {max(1, len(args.part))} "
@@ -772,10 +767,9 @@ def _render_framing(state: Dict[str, Any], args: argparse.Namespace) -> str:
         lines.append(f"- {angle['id']} {angle['name']}: {angle['scope']}")
     if state.get("grid"):
         size = state["grid"]
-        lines.append(f"Grid run: {size['rows']} angles of {size['cells']} ideas at most, "
-                     f"{size['planned']} grid(s) planned. No angle is fixed here: each agent "
-                     "picks one that `exclusions.md` does not list yet.")
-        lines += [f"- Angle asked for by the user: {w}" for w in size["wanted"]]
+        lines.append(f"Grid run: {size['planned']} rounds, {size['cells']} new cells each. No "
+                     "category is fixed here: the agents find them.")
+        lines += [f"- Asked for by the user: {w}" for w in size["wanted"]]
     return "\n".join(lines) + "\n"
 
 
@@ -792,10 +786,9 @@ def _next(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
     if state.get("grid"):
         role = {"draw": "Agent", "verify": "Verifiers", "report": "Writer"}.get(action["action"])
         now = state["grid"].get("now") or {}
-        if not (now.get("titles") and now.get("round") == action.get("round")):  # being checked
+        if not (now.get("checking") and now.get("round") == action.get("round")):  # being checked
             state["grid"]["now"] = role and {
-                "role": role, "round": action.get("round"),
-                "angle": (action.get("angle") or "").partition("|")[0].strip()}
+                "role": role, "round": action.get("round"), "cells": action.get("cells")}
     return action
 
 
@@ -805,7 +798,7 @@ def _next_action(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
         if action["action"] == "round" and wave > 1:
             return _wave(state, action, wave)
         if action["action"] != "phase-1-done":
-            return action  # a `grid-done` waits for the user in phase 1
+            return action
         pending = [n for n, inv in enumerate(state["investigations"])
                    if inv["stop"] is None]
         if pending:
@@ -877,19 +870,13 @@ def _procedure(state: Dict[str, Any], action: Dict[str, Any]) -> List[str]:
     kind = action["action"]
     led = f"ledger.py record {run_dir}"
     if kind == "draw":
-        want = f" ANGLE={action['angle']!r}" if action.get("angle") else ""
+        want = f" WANT={action['want']!r}" if action.get("want") else ""
         return [f"agent: prompts/draw.md RUN_DIR={run_dir} ROUND={action['round']} "
-                f"MODE={mode} MAX_ITEMS={action['max_items']}{want}",
-                f"ledger.py fill {run_dir}  (refused: re-run the agent once with the message; "
-                "no idea found: skip the checker)",
+                f"MODE={mode} CELLS={action['cells']}{want}",
+                f"ledger.py fill {run_dir}  (refused: send the message back to the agent once; "
+                "check_needed false: skip the checker)",
                 f"checker: prompts/checker.md RUN_DIR={run_dir} ROUND={action['round']} "
                 f"MODE={mode} REGULATED={'yes' if state['regulated'] else 'no'}", led]
-    if kind == "grid-done":
-        return [f"ledger.py grid {run_dir}, and show the user the grid, `reason`, the yield and "
-                "`remaining`",
-                "ask: another grid, or stop and get the report?",
-                f"another grid: ledger.py grid {run_dir} --next",
-                f"stop: ledger.py grid {run_dir} --finish"]
     if kind in ("round", "blind"):
         params = (f"RUN_DIR={run_dir} ROUND={action['round']} MODE={mode}"
                   + (f" ANGLE={action['angle']}" if kind == "round" else " BLIND=yes")
@@ -1040,7 +1027,7 @@ def cmd_record(args: argparse.Namespace) -> Dict[str, Any]:
     cand_path = _path(args.run_dir, "rounds", f"r{rnd}-candidates.md")
     verd_path = _path(args.run_dir, "rounds", f"r{rnd}-verdicts.json")
     drawn = _read_draw(args.run_dir, state, rnd) if due["action"] == "draw" else None
-    if drawn and not drawn["titles"]:  # an empty draw has nothing to check
+    if drawn and not _to_check(state, drawn):  # nothing new by name: nothing to check
         batch = {"round": rnd, "kind": "draw", "checks": []}
         return _record(args.run_dir, state, due, drawn["text"], batch)
     for path in (cand_path, verd_path):
@@ -1089,25 +1076,38 @@ def _read_draw(run_dir: str, state: Dict[str, Any], rnd: str) -> Dict[str, Any]:
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
     draw = grid.parse_draw(text, grid.readable_files(state))
+    lines = render_exclusions(state).count("\n")
     problem = grid.draw_problem(state, rnd, draw)
+    if not problem and draw["list_read"][1] < 0.9 * lines:
+        problem = (f"`List read:` counts {draw['list_read'][1]} lines, exclusions.md has {lines}: "
+                   "read it whole")
     if problem:
         raise LedgerError(problem)
     return dict(draw, text=text)
 
 
+def _to_check(state: Dict[str, Any], draw: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The entries whose name is on no list yet."""
+    known = grid.repeats(state, draw["entries"])
+    return [e for e in draw["entries"] if e["id"] not in known]
+
+
 def cmd_fill(args: argparse.Namespace) -> Dict[str, Any]:
-    """Put the due draw on the grid before it is checked, and refuse a
-    malformed one before a checker is paid for it."""
+    """Compare the due draw with the exclusion list, name by name, and show
+    what is left on the grid. A malformed draw is refused before a checker is
+    paid for it."""
     state = load(args.run_dir)
     due = schedule(_copy(state))
     if state["phase"] != 1 or due["action"] != "draw":
         raise LedgerError(f"no draw is due (next: {due['action']})")
     draw = _read_draw(args.run_dir, state, due["round"])
-    state["grid"]["now"] = {"role": "Checker", "round": due["round"], "angle": draw["angle"],
-                            "titles": [title for _, title in draw["titles"]]}
+    fresh = _to_check(state, draw)
+    state["grid"]["now"] = {"role": "Checker", "round": due["round"],
+                            "checking": [[e["family"], e["label"]] for e in fresh]}
     save(args.run_dir, state)
-    return {"round": due["round"], "angle": draw["angle"], "ideas": len(draw["titles"]),
-            "files_read": draw["files"], "check_needed": bool(draw["titles"])}
+    return {"round": due["round"], "proposed": len(draw["entries"]), "missing": draw["missing"],
+            "already_listed": grid.repeats(state, draw["entries"]),
+            "files_read": draw["files"], "check_needed": bool(fresh)}
 
 
 def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
@@ -1115,50 +1115,58 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
     """Validate a checked draw, then apply it. All or nothing."""
     rnd = due["round"]
     draw = grid.parse_draw(cand_text, grid.readable_files(state))
-    ids = [c for c, _ in draw["titles"]]
-    checks = batch.get("checks") or []
+    entries = {e["id"]: e for e in _to_check(state, draw)}
+    known = grid.repeats(state, draw["entries"])
     if str(batch.get("round")) != rnd or batch.get("kind") != "draw":
         raise LedgerError(f"expected round {rnd} and kind draw, got "
                           f"{batch.get('round')} and {batch.get('kind')}")
-    if sorted(str(c.get("candidate")) for c in checks) != sorted(ids):
-        raise LedgerError("every idea needs exactly one check: ideas are " + ", ".join(ids))
-    known = {i["id"] for i in _kept(state)}
-    batch_keeps = set()
+    # What the checker leaves out keeps the agent's words; a check of an entry
+    # already dropped by name is ignored.
+    checks = [dict(entries.get(str(c.get("candidate")), {}),
+                   **{k: v for k, v in c.items() if v not in (None, "")})
+              for c in batch.get("checks") or [] if c.get("candidate") not in known]
+    if sorted(str(c.get("candidate")) for c in checks) != sorted(entries):
+        raise LedgerError("every new entry needs exactly one check: entries are "
+                          + ", ".join(entries))
     for check in checks:
-        problem = grid.shape_problem(check, LABEL_MAX_WORDS)
+        problem = grid.shape_problem(check)
         if problem:
             raise LedgerError(f"{check['candidate']}: {problem}")
-        if grid.decide(check) == "KEEP":
-            batch_keeps.add(check["candidate"])
-            if (state["regulated"] and check["status"] in VERIFIED
-                    and _outside_source(str(check.get("evidence")))
-                    and not check.get("official")):
-                raise LedgerError(f"{check['candidate']}: regulated topic, {check['status']} from "
-                                  "an outside source needs \"official\": true")
-    for check in checks:
-        if grid.decide(check) == "DUP" and check.get("of") not in known | batch_keeps:
-            raise LedgerError(f"{check['candidate']}: not new, so `of` must name the kept idea it "
-                              f"repeats, got {check.get('of')}")
-    same_as = batch.get("angle_same_as")
-    inv = _inv(state)
-    if same_as:
-        _angle(inv, same_as)
-
-    angle_id = None
-    if ids:
-        angle_id = _add_angle(inv, draw["angle"], draw["scope"], "agent")
-        if angle_id is None:
-            raise LedgerError(f"angle {draw['angle']!r} is already taken")
-    local: Dict[str, str] = {}
-    kept, dups = [], 0
-    for check in checks:
-        check["verdict"] = grid.decide(check)  # the log shows the decision
+    names = grid.listed(state)
+    for check in checks:  # a name the checker rewrote is compared too
+        check["verdict"] = grid.decide(check)
         if check["verdict"] != "KEEP":
             continue
+        key = grid.key_of(check["label"])
+        if key in names:
+            check.update(verdict="DUP", of=names[key], reason="same name as rewritten")
+            continue
+        names[key] = check["candidate"]
+        if (state["regulated"] and check["status"] in VERIFIED
+                and _outside_source(str(check.get("evidence")))
+                and not check.get("official")):
+            raise LedgerError(f"{check['candidate']}: regulated topic, {check['status']} from "
+                              "an outside source needs \"official\": true")
+    keeps = {c["candidate"] for c in checks if c["verdict"] == "KEEP"}
+    on_list = {i["id"] for i in state["items"]}
+    for check in checks:
+        if check["verdict"] == "DUP" and check.get("of") not in on_list | keeps:
+            raise LedgerError(f"{check['candidate']}: not new, so `of` must name the entry it "
+                              f"repeats, got {check.get('of')}")
+    inv = _inv(state)
+    batch["checks"] = checks  # the log shows the decisions
+
+    local: Dict[str, str] = {}
+    kept = []
+    for check in checks:
+        if check["verdict"] != "KEEP":
+            continue
+        family = _family(inv, check["family"])
         item = _make_item(state, inv, rnd, len(kept) + 1, dict(
-            check, angle=angle_id, priority=check["value"]), angle_id)
-        item.update(kind=check.get("type", ""), why=check["why"], change=check["change"],
-                    swap_test=check["swap_test"])
+            check, angle=family["id"], priority=check["value"]), family["id"])
+        item.update(why=check["why"], change=check.get("change", ""),
+                    text=" — ".join(filter(None, (check.get("item"), check.get("grounds")))))
+        family["kept"] += 1
         if check["status"] != "unverified":
             item["verification"] = {"status": check["status"], "batch": f"r{rnd}",
                                     "evidence": check.get("evidence", ""),
@@ -1172,13 +1180,14 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
                 item["needs_reverify"] = True
         local[check["candidate"]] = item["id"]
         kept.append(item)
+    dups = len(known)
     for check in checks:
         if check["verdict"] == "DUP":
             dups += 1
             target = _item(state, local.get(check["of"], check["of"]))
             target["details"].append(f"r{rnd}: {check.get('detail') or check['reason']}")
         elif check["verdict"] != "KEEP":
-            state["items"].append(_rejected_item(inv, rnd, angle_id, check, dict(draw["titles"])))
+            state["items"].append(_rejected_item(inv, rnd, check))
     for source, detail in (_split_blocked(b) for b in BLOCKED_RE.findall(cand_text)
                            if not NONE_RE.match(b)):
         _note_source(state, source, detail, "generator", f"r{rnd}")
@@ -1190,70 +1199,80 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
     state["grid"]["files_read"] = sorted(set(state["grid"]["files_read"]) | set(draw["files"]))
     unread = not kept and bool(grid.readable_files(state)) and not draw["files"]
     outcome = "productive" if kept else "unread" if unread else "dry"
-    solid = sum(1 for item in kept if grid.valid(item))
-    if angle_id:
-        angle = _angle(inv, angle_id)
-        filled = solid >= grid.min_solid(state) and not same_as
-        angle.update(grid=len(state["grid"]["grids"]), rounds=1, kept=len(kept),
-                     last_yield=len(kept), status="filled" if filled else "weak")
-    if state["grid"]["wanted"] and due.get("angle") == state["grid"]["wanted"][0]:
+    if state["grid"]["wanted"] and due.get("want") == state["grid"]["wanted"][0]:
         state["grid"]["wanted"].pop(0)
-    if not unread:  # an agent that read nothing measures nothing
-        state["grid"]["draws"].append(rnd)
     counters = state["counters"]
     counters["unread_in_a_row"] = counters.get("unread_in_a_row", 0) + 1 if unread else 0
     counters["failed_in_a_row"] = 0
     counters["total_rounds"] += 1
+    turn = state["grid"]["rounds"][-1]
+    if not unread:  # an agent that read nothing says nothing about what is missing
+        added = sum(1 for item in kept if grid.valid(item))
+        turn = grid.after_draw(state, rnd, added, draw["missing"])
     state["grid"]["now"] = None
+    total = len(draw["entries"])
     record = {"round": rnd, "investigation": inv["id"], "kind": "draw",
-              "angle": draw["angle"] or "(none)", "part": None, "candidates": len(ids),
+              "angle": f"round {turn['n']}", "part": None, "candidates": total,
               "kept": len(kept), "dup": dups, "merged": 0,
-              "rejected": len(ids) - len(kept) - dups, "outcome": outcome,
+              "rejected": total - len(kept) - dups, "outcome": outcome,
               "read": "none" if unread else "full", "overflow": False}
     state["rounds"].append(record)
-    return dict(record, row=_angle(inv, angle_id)["status"] if angle_id else "empty",
+    progress = grid.summary(state)
+    return dict(record, grid_round=turn["n"], round_closed=turn["closed"],
+                say=(f"Round {turn['n']} of {state['grid']['planned']}: "
+                     f"{grid.brought(state, turn)} new, {progress['cells']} in all"),
                 quality=round(sum(grid.quality(i) for i in kept), 2),
-                kept_ids=[i["id"] for i in kept], progress=grid.summary(state),
-                next=_next(state))
+                kept_ids=[i["id"] for i in kept], progress=progress, next=_next(state))
 
 
-def _rejected_item(inv, rnd, angle_id, check, titles) -> Dict[str, Any]:
+def _family(inv: Dict[str, Any], name: str) -> Dict[str, Any]:
+    """The category of that name, whatever its case or plural, or a new one."""
+    for angle in inv["angles"]:
+        if grid.key_of(angle["name"]) == grid.key_of(name):
+            return angle
+    angle = _new_angle(len(inv["angles"]) + 1, name.strip(), "", "agent")
+    angle.update(status="category", rounds=1)
+    inv["angles"].append(angle)
+    return angle
+
+
+def _rejected_item(inv, rnd, check) -> Dict[str, Any]:
     return {"id": f"R{rnd}.{check['candidate'].split('.')[-1]}", "inv": inv["id"],
-            "label": check.get("label") or titles.get(check["candidate"], ""),
-            "location": check.get("location", ""), "angle": angle_id, "state": "rejected",
-            "code": check["verdict"], "origin": check["candidate"], "round": rnd,
-            "reason": check["reason"], "priority": None, "cost": None, "actionable": None,
-            "text": "", "details": [], "verification": None, "needs_reverify": False}
+            "label": check["label"], "location": check.get("location", ""), "angle": None,
+            "state": "rejected", "code": check["verdict"], "origin": check["candidate"],
+            "round": rnd, "reason": check["reason"], "priority": None, "cost": None,
+            "actionable": None, "text": "", "details": [], "verification": None,
+            "needs_reverify": False}
 
 
 def cmd_grid(args: argparse.Namespace) -> Any:
-    """Show the grid; `--next` opens another one, `--finish` ends the search."""
+    """Show the grid; `--more N` adds rounds, `--finish` ends the search now."""
     state = load(args.run_dir)
     if not state.get("grid"):
         raise LedgerError("this run has no grid (it was started with --angle)")
-    if not (args.next or args.finish):
+    if args.more is not None:
+        return _more_rounds(args.run_dir, state, args.more, args.want)
+    if not args.finish:
         return grid.render_text(state)
     root = state["investigations"][0]
-    if args.next:
-        return _next_grid(args.run_dir, state, args.want_angle)
     if root["stop"]:
         raise LedgerError(f"the search already ended: {root['stop']}")
     _set_stop(root, grid.stop_reason(state))
     result = {"stop": root["stop"], "next": _next(state)}
     save(args.run_dir, state)
-    _append_log(args.run_dir, f"- GRID FINISHED: {root['stop']}")
+    _append_log(args.run_dir, f"- SEARCH ENDED BY THE USER: {root['stop']}")
     return result
 
 
-def _next_grid(run_dir: str, state: Dict[str, Any], wanted: List[str]) -> Dict[str, Any]:
-    """Another grid, on the same exclusion list. Also resumes a finished run."""
-    root = state["investigations"][0]
-    due = {"action": "resume"} if root["stop"] else schedule(_copy(state))
-    if due["action"] == "draw":
-        raise LedgerError("the current grid is not finished")
+def _more_rounds(run_dir: str, state: Dict[str, Any], count: int,
+                 wanted: List[str]) -> Dict[str, Any]:
+    """More rounds on the same exclusion list. Also resumes a finished run."""
+    if not 1 <= count <= grid.MAX_ROUNDS:
+        raise LedgerError(f"add 1 to {grid.MAX_ROUNDS} rounds")
+    root, size = state["investigations"][0], state["grid"]
     if root["stop"]:
-        resume = {"n": len(state["resumes"]) + 1, "reason": "next grid",
-                  "from_round": state["counters"]["total_rounds"], "rounds": state["grid"]["rows"],
+        resume = {"n": len(state["resumes"]) + 1, "reason": "more rounds",
+                  "from_round": state["counters"]["total_rounds"], "rounds": count,
                   "verifications": PROFILES["quick"]["max_verifications"]}
         state["resumes"].append(resume)
         state["budget"]["max_verifications"] += resume["verifications"]
@@ -1263,17 +1282,14 @@ def _next_grid(run_dir: str, state: Dict[str, Any], wanted: List[str]) -> Dict[s
         root["stop"] = None
         state.update(phase=1, cursor=0, interrupted=False)
         state["counters"].update(failed_in_a_row=0, unread_in_a_row=0, rate_limited_in_a_row=0)
-    state["grid"]["wanted"] += [w.strip() for w in wanted if w.strip()]
-    state["grid"]["asked_at"] = len(state["grid"]["draws"])
-    if grid.rows_filled(state) or due.get("reason") != "low yield":
-        number = grid.open_grid(state)
-    else:  # nothing was filled in this grid yet: go on in it
-        number = len(state["grid"]["grids"])
-        state["grid"]["grids"][-1]["limit"] = grid.draw_limit(state)
-    state["grid"]["planned"] = max(state["grid"]["planned"], number)
-    result = {"grid": number, "next": _next(state)}
+        size["planned"] = sum(r["closed"] for r in size["rounds"])  # rounds given up are gone
+    size["planned"] += count
+    size["wanted"] += [w.strip() for w in wanted if w.strip()]
+    if size["rounds"][-1]["closed"]:
+        grid.open_round(state)
+    result = {"rounds": size["planned"], "next": _next(state)}
     save(run_dir, state)
-    _append_log(run_dir, f"## Grid {number}")
+    _append_log(run_dir, f"## {count} more round(s), {size['planned']} in all")
     return result
 
 
@@ -1718,7 +1734,7 @@ def _outside_source(evidence: str) -> bool:
 def cmd_deepen(args: argparse.Namespace) -> Dict[str, Any]:
     state = load(args.run_dir)
     if state.get("grid"):
-        raise LedgerError("a grid run does not deepen: draw another grid instead")
+        raise LedgerError("a grid run does not deepen: add rounds instead")
     if state["mode"] != "explain":
         raise LedgerError("deepen applies to EXPLAIN runs only")
     if state.get("interrupted"):
@@ -1774,7 +1790,7 @@ def cmd_extend(args: argparse.Namespace) -> Dict[str, Any]:
     """Resume: grant more budget and reopen or add angles. Nothing is lost."""
     state = load(args.run_dir)
     if state.get("grid"):
-        return _next_grid(args.run_dir, state, args.angle)
+        return _more_rounds(args.run_dir, state, args.rounds or 1, args.angle)
     root = state["investigations"][0]
     profile = PROFILES[args.profile]
     add_rounds = args.rounds or profile["max_total_rounds"]
@@ -1987,12 +2003,13 @@ def render_exclusions(state: Dict[str, Any]) -> str:
         lines += [f"- {c}" for c in reversed(chain)] + [""]
     lines += ["## Kept: forbidden, even reworded or as a special case", ""]
     groups: Dict[str, List[str]] = {}
+    names = {a["id"]: a["name"] for a in inv["angles"]} if state.get("grid") else {}
     for item in _kept(state):
         loc = f" @ {item['location']}" if item["location"] else ""
-        key = f"{item['inv']}/{item['angle'] or 'user'}"
+        key = names.get(item["angle"]) or f"{item['inv']}/{item['angle'] or 'user'}"
         groups.setdefault(key, []).append(f"- {item['id']} {item['label']}{loc}")
-    for key in sorted(groups):
-        lines += [f"### {key}"] + groups[key] + [""]
+    for key in groups if names else sorted(groups):
+        lines += [f"### {key}" + (f" ({len(groups[key])})" if names else "")] + groups[key] + [""]
     rejected = _rejected(state)
     if rejected:
         lines += ["## Rejected", ""]
@@ -2004,12 +2021,12 @@ def render_exclusions(state: Dict[str, Any]) -> str:
             lines.append(f"- {item['id']} [{item['code']}] {item['label']}{note}")
         lines.append("")
     if state.get("grid"):
-        lines += ["## Angles already taken: pick another one", ""]
-        lines += [f"- {a['id']} {a['name']}" + (f": {a['scope']}" if a["scope"] else "")
-                  for a in inv["angles"]] or ["- (none yet)"]
+        lines += ["## Categories so far: reuse these names, and add the ones that are missing", ""]
+        lines += [f"- {f['name']}: {len(f['items'])}" for f in grid.families(state)] \
+            or ["- (none yet)"]
         unread = grid.unread_files(state)
         if unread:
-            lines += ["", "## Files no agent has read yet: prefer an angle that needs them", ""]
+            lines += ["", "## Files no agent has read yet: start with them", ""]
             lines += [f"- {name}" for name in unread]
         return "\n".join(lines) + "\n"
     lines += ["## Angles of the current investigation (stay inside your angle's scope)", ""]
@@ -2110,7 +2127,7 @@ def _render_round_log(state, summary, cand_text, batch) -> str:
         f"- {v['candidate']}: {v['verdict']}"
         + (f"({v['of']})" if v.get("of") else "")
         + f" — {v.get('label') or v.get('reason', '')}"
-        for v in batch.get("verdicts") or []]
+        for v in batch.get("verdicts") or batch.get("checks") or []]
     return "\n".join([head, "", "Candidates:", "", cand_text.strip(), "",
                       "Verdicts:", ""] + verdict_lines)
 
@@ -2405,18 +2422,16 @@ def _check_coverage(state: Dict[str, Any], coverage: str) -> List[str]:
                         f"(\"verified {verified} of {kept}\")")
     estimate = root.get("coverage_estimate") or ""
     if state.get("grid"):
-        left = grid.remaining(state)
-        if left.startswith("at least"):
-            estimate = left
-            if left not in coverage:
-                problems.append(f"COVERAGE does not state what is left to find (\"{left}\")")
+        if f"new per round {grid.yields(state)}" not in coverage:
+            problems.append("COVERAGE does not state what each round brought "
+                            f"(\"new per round {grid.yields(state)}\")")
         files = grid.summary(state)["files_read"]
         if not files.endswith("/0") and f"files read {files}" not in coverage:
             problems.append(f"COVERAGE does not state the files read (\"files read {files}\")")
     fraction = re.search(r"\d+/\d+", estimate)
     if fraction and fraction.group(0) not in coverage:
         problems.append(f"COVERAGE does not state the coverage estimate ({estimate})")
-    if not fraction and not estimate.startswith("at least") \
+    if not fraction and not state.get("grid") \
             and not re.search(r"not measured|non mesur", coverage, re.I):
         problems.append("COVERAGE does not state the coverage estimate (\"not measured\")")
     if state["failures"] and not re.search(r"fail|échec|echec", coverage, re.I):
@@ -2520,11 +2535,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--angle", action="append", default=[],
                    help="'name | one-line scope' (repeat 3 to 10 times): freezes the angles. "
                    "Leave it out for a grid run")
-    p.add_argument("--rows", type=int, help="grid run: angles per grid (3 to 10)")
-    p.add_argument("--cells", type=int, help="grid run: ideas per angle at most (3 to 10)")
-    p.add_argument("--grids", type=int, help="grid run: grids to fill without asking")
-    p.add_argument("--want-angle", action="append", default=[],
-                   help="grid run: 'name | scope' of an angle the user asks for, drawn first")
+    p.add_argument("--rounds", type=int, help="grid run: number of rounds")
+    p.add_argument("--cells", type=int, help="grid run: new cells each round must bring")
+    p.add_argument("--want", action="append", default=[],
+                   help="grid run: something the user asks to cover, given to the next agent")
     p.add_argument("--profile", choices=sorted(PROFILES), default="standard")
     p.add_argument("--title", default="",
                    help="grid run: the question in 70 characters or fewer, as the page shows it")
@@ -2565,16 +2579,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("run_dir")
     p.set_defaults(func=cmd_record)
 
-    p = sub.add_parser("fill", help="grid run: show the due draw before it is checked")
+    p = sub.add_parser("fill", help="grid run: compare the due draw with the list")
     p.add_argument("run_dir")
     p.set_defaults(func=cmd_fill)
 
-    p = sub.add_parser("grid", help="show the grid, open the next one or finish")
+    p = sub.add_parser("grid", help="show the grid, add rounds or finish")
     p.add_argument("run_dir")
     group = p.add_mutually_exclusive_group()
-    group.add_argument("--next", action="store_true", help="the user wants another grid")
+    group.add_argument("--more", type=int, metavar="N", help="add N rounds")
     group.add_argument("--finish", action="store_true", help="the user stops here")
-    p.add_argument("--want-angle", action="append", default=[], help="'name | scope', drawn first")
+    p.add_argument("--want", action="append", default=[], help="given to the next agent")
     p.set_defaults(func=cmd_grid)
 
     p = sub.add_parser("fail", help="record a failed role call")
