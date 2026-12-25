@@ -112,7 +112,7 @@ h1{font-size:clamp(28px,3.6vw,42px);line-height:1.1;font-weight:750;letter-spaci
 .cols{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:clamp(20px,2.6vw,36px);margin-top:30px;align-items:start}
 .row{display:grid;grid-template-columns:var(--name) repeat(var(--n),minmax(0,1fr));gap:6px;margin-bottom:6px}
 .row span:first-child{align-self:center;font-size:14px;line-height:1.2;font-weight:600;padding-inline-end:6px}
-.t{height:var(--h);border-radius:8px;border:0;color:var(--sea);padding:8px 10px;font:600 14px/1.25 inherit;font-family:inherit;font-size:14px;font-weight:600;line-height:1.25;text-align:start;overflow:hidden}
+.t{min-height:var(--h);border-radius:8px;border:0;color:var(--sea);padding:8px 10px;font:600 14px/1.25 inherit;font-family:inherit;font-size:14px;font-weight:600;line-height:1.25;text-align:start;overflow:hidden}
 .num .t{padding:0;text-align:center;font-size:17px;font-weight:700}
 button{cursor:pointer;font-family:inherit}
 button.t{transition:transform .12s}button.t:hover{transform:scale(1.03)}
@@ -134,7 +134,7 @@ button:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset
 .foot i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
 #final{margin-top:44px;max-width:75ch}#final p{white-space:pre-line;margin-top:10px}
 @media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}.row{gap:4px;margin-bottom:12px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}.row span:first-child{grid-column:1/-1}.row span:empty{display:none}
-.t{font-size:12.5px;padding:7px}.num .t{font-size:13px;border-radius:5px}
+.t{font-size:12.5px;padding:7px}.num .t{min-height:34px;font-size:13px;border-radius:5px}
 .card{display:none;position:fixed;inset:auto 0 0;top:auto;border-radius:18px 18px 0 0;max-height:82vh;overflow:auto;padding:22px 20px;min-height:0;box-shadow:0 -12px 50px #000a}.card.open{display:flex}.card h2{font-size:23px}.nav .close{display:block}}
 @media(prefers-reduced-motion:reduce){button.t{transition:none}}
 </style></head><body><main>
