@@ -6,7 +6,7 @@ argument-hint: "[quick | standard | ROUNDSxCELLS, e.g. 10x30] [explain | explore
 
 # Exclusion exploration
 
-**Goal:** cover a space of possibilities (causes, flaws, options, gaps, types of a thing) without duplicates or filler, then deliver a short report that keeps only what is useful and says what is proven.
+**Goal:** cover a space of possibilities (causes, flaws, options, gaps, types of a thing) without duplicates or filler, then deliver a page (heatmap and catalogue) and a list that say what each thing is and how far it is proven. An angle run delivers a short report instead.
 
 **Method:** sampling without replacement, with a quality score on every idea. Two numbers drive a run: the rounds, and the new cells each round must bring. Every round asks a fresh agent "is anything missing, and how many?", has a second agent compare the answer with the exclusion list, adds what is accepted to the heatmap and asks again. What is drawn, kept or rejected, never comes back.
 
