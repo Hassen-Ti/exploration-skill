@@ -64,7 +64,7 @@ Then choose the kind of run:
 - Otherwise, interactive: **propose one** in the framing message, in one sentence with the reason and the cost, then wait for the answer. A small object or a narrow question holds few entries: `quick`, or `3x10`. A broad subject or a list to make complete: `standard`.
 - Otherwise, headless: `standard` for a broad subject, `quick` for a small object.
 
-**Cost.** Count two role calls per round, and up to six when entries are rejected and asked for again. One `3x10` run was measured in a clean session: 3 min 48 s and $2.20 at API list prices, with nothing to ask again. `10x30` has not been measured: say so. A session that loads many plugins and tools costs more, since every role call reloads them. A few large rounds cost less than many small ones. Say the cost before starting.
+**Cost.** Count two role calls per round, and up to six when entries are rejected and asked for again. Measured in clean sessions at API list prices: `1x10` $1.38 and 2 min 18 s, `5x30` $3.49 and 9 min 10 s. `10x30` has not been measured: say so. A session that loads many plugins and tools costs more, since every role call reloads them. A few large rounds cost less than many small ones. Say the cost before starting.
 
 Budget profiles of an angle run (the ledger applies them):
 
@@ -149,7 +149,7 @@ Rules for every role call:
 
 **You orchestrate; two agents per round do the work.** One says what is missing, the other compares it with the list. The script judges nothing: it counts, keeps the list and draws.
 
-**The heatmap** is a calendar: one square per entry, one block per category, blocks side by side. It starts as an empty 10 x 10, fills up live, and its squares get smaller as the total grows. The intensity says how far an entry is proven; pink means being checked, a white outline means added last. The ledger rewrites `RUN_DIR/grid.html` at every step and the open page reloads itself. **Never replace it by another layout.** In interactive mode, show that page when the run starts, with whatever your harness offers (send the file, open it, or give its path), and send it again after each round if the page cannot stay open. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text. `--title` at `init` is the question in 70 characters or fewer, as the page shows it; `--language` sets the language of the page (English or French; any other falls back to English).
+**The heatmap** is a calendar: one square per entry, one block per category, blocks side by side. It starts as an empty 10 x 10, fills up live, and its squares get smaller as the total grows. The intensity says how far an entry is proven; pink means being checked, a white outline means added last. The ledger rewrites `RUN_DIR/grid.html` at every step and the open page reloads itself. Categories are few and broad: 8 at most in the first round, 15 in all; the ledger refuses more. **Never replace it by another layout.** In interactive mode, show that page when the run starts, with whatever your harness offers (send the file, open it, or give its path), and send it again after each round if the page cannot stay open. In a plain terminal, `ledger.py grid RUN_DIR` prints the same grid as text. `--title` at `init` is the question in 70 characters or fewer, as the page shows it; `--language` sets the language of the page (English or French; any other falls back to English).
 
 Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists the exact steps.
 

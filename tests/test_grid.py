@@ -218,6 +218,18 @@ class TestCategories(GridFixture):
         self.assertEqual([(r["name"], len(r["cells"])) for r in self.shown()["rows"]],
                          [("Money", 8), ("Login", 4)])
 
+    def test_categories_stay_few_and_broad(self):
+        fam = [f"F{i}" for i in range(1, 17)]
+        state = self.state()
+        problem = lambda names: grid.family_problem(state, names)  # noqa: E731
+        self.assertIsNone(problem(fam[:8] + ["f1"]))
+        self.assertIn("room for 8", problem(fam[:9]))
+        for family in ("Money", "Login"):
+            self.draw(4, family=family)
+        state = self.state()
+        self.assertIsNone(problem(["money"] + fam[:13]))  # 15 in all
+        self.assertIn("reuse: Money, Login", problem(fam[:14]))
+
     def test_the_checker_corrects_only_what_it_gives(self):
         rnd = self.propose(1)
         self.applied(rnd, [self.check(rnd, 1, family="Login", why="", label="Better name")])
@@ -372,6 +384,16 @@ class TestPageAndReport(GridFixture):
         self.ok("grid", self.run_dir, "--finish")
         self.assertEqual(len(self.ok("finalize", self.run_dir)["sources_not_read"]), 1)
         self.assertEqual(self.shown()["notice"], "incomplete")
+
+    def test_the_heatmap_keeps_its_layout(self):
+        """Blocks of ten columns side by side, squares smaller as the total grows."""
+        page = self.read("grid.html")
+        for rule in ("#map{display:grid;grid-template-columns:repeat(auto-fill,calc(10*var(--s) + 9*var(--g)))",
+                     ".cells{display:grid;grid-template-columns:repeat(10,var(--s))",
+                     "Math.round(26*Math.sqrt(100/Math.max(size,1)))", "if(!R&&slots<100)block('',[],100-slots)",
+                     ".v0{background:#24527d}.v2{background:#5a9fd6}.v3{background:#cdeaff}",
+                     ".on{background:var(--pink)}.nw{box-shadow:0 0 0 1.5px #fff}"):
+            self.assertIn(rule, page)
 
     def test_pages_follow_the_language(self):
         self.assertIn('<html lang="en">', self.read("grid.html"))

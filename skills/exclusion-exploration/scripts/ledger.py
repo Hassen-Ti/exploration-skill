@@ -1151,6 +1151,9 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
                 and not check.get("official")):
             raise LedgerError(f"{check['candidate']}: regulated topic, {check['status']} from "
                               "an outside source needs \"official\": true")
+    problem = grid.family_problem(state, [c["family"] for c in checks if c["verdict"] == "KEEP"])
+    if problem:
+        raise LedgerError(problem)
     keeps = {c["candidate"] for c in checks if c["verdict"] == "KEEP"}
     on_list = {i["id"] for i in state["items"]}
     for check in checks:

@@ -25,6 +25,8 @@ from typing import Any, Dict, List, Optional
 LEVELS = {"quick": (2, 6), "standard": (10, 30)}  # rounds x new cells per round; else "custom"
 MAX_ROUNDS, MAX_CELLS = 100, 50
 MAX_DRAWS = 3        # agents one round may use to bring its cells
+# A few broad categories, or the heatmap is a column of blocks with one square.
+FIRST_FAMILIES, MAX_FAMILIES = 8, 15
 
 # The criteria of a run: `new` always, then those chosen for its subject. The
 # first one answered no names the rejection.
@@ -153,6 +155,18 @@ def parse_draw(text: str, files: List[str]) -> Dict[str, Any]:
             "files": [f for f in files if f in names]}
 
 
+def family_problem(state: Dict[str, Any], wanted: List[str]) -> Optional[str]:
+    """Too many categories, or None. Those of the list can always be reused."""
+    listed = [f["name"] for f in families(state)]
+    known = {name.strip().casefold() for name in listed}
+    new = list(dict.fromkeys(w.strip() for w in wanted if w.strip().casefold() not in known))
+    room = max(0, (MAX_FAMILIES if listed else FIRST_FAMILIES) - len(listed))
+    if len({n.casefold() for n in new}) <= room:
+        return None
+    return (f"{len(new)} new categories ({', '.join(new)}) and room for {room}: group the entries "
+            "in broader categories" + (f", or reuse: {', '.join(listed)}" if listed else ""))
+
+
 def draw_problem(state: Dict[str, Any], rnd: str, draw: Dict[str, Any]) -> Optional[str]:
     """Why the agent must correct its file, or None. Every faulty entry is
     named at once, so that one correction is enough."""
@@ -171,7 +185,7 @@ def draw_problem(state: Dict[str, Any], rnd: str, draw: Dict[str, Any]) -> Optio
             not c.startswith((f"C{rnd}.", f"C{int(rnd)}.")) for c in ids):
         return f"entry ids must be distinct and start with C{rnd}."
     faults = [f"{e['id']}: {size_problem(e)}" for e in entries if size_problem(e)]
-    return "; ".join(faults) or None
+    return "; ".join(faults) or family_problem(state, [e["family"] for e in entries])
 
 
 # --- rounds ----------------------------------------------------------------

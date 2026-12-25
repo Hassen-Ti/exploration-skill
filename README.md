@@ -2,9 +2,9 @@
 
 **A Claude Code plugin that keeps asking "what is missing?", never adds the same thing twice, and grows a map of everything it finds.**
 
-![The heatmap: one block per category, side by side, one square per entry, and the selected entry beside it](assets/report.png)
+![Four moments of a run: the heatmap fills up from round to round, and stops at the number of rounds asked for](assets/heatmap.png)
 
-*A real `3x10` run: "every type of chart that exists". One block is a category, one square is an entry, and a lighter square is better proven. Select a square to read it.*
+*A real `5x30` run, asked in French: "every type of chart and diagram that exists". One block is a category, one square is an entry. Pink is being checked, a white outline was added last, and a lighter square is better proven. Select a square to read it.*
 
 ## How it works
 
@@ -25,7 +25,7 @@ It is sampling without replacement: what was drawn, kept or rejected, never come
 - **Two fresh agents per round.** The first receives the whole exclusion list and says what is missing. The second compares each answer with that list by meaning, not by name: it must name the closest entry and say what differs.
 - **A script judges nothing.** It counts, keeps the list and draws. An agent that did not read the whole list is refused.
 
-When entries are dropped, the same round asks again for the ones still missing. The heatmap fills up while you watch: categories sit side by side, and the squares get smaller as the total grows.
+When entries are dropped, the same round asks again for the ones still missing. The heatmap fills up while you watch: categories sit side by side, few and broad (15 at most), and the squares get smaller as the total grows.
 
 ## Is it worth it?
 
@@ -85,12 +85,16 @@ It also starts by itself when you ask for exhaustive coverage: "every cause ofâ€
 | `standard` (default) | 10 x 30 = 300 | 20â€“60 |
 | your size, such as `5x20` | up to 100 rounds, up to 50 cells each | 2 per round, up to 6 |
 
-One run was measured, on version 4: the `3x10` run shown above, 30 entries, no repeat, 29 verified against a quoted source, in **3 min 48 s for $2.20** (API list price). The last round was still full, so 30 is what was asked for, not all there is. `10x30` has not been measured.
+Measured in clean sessions, at API list prices:
 
-Two small checks of version 5, on a list of 330 chart types:
+| Run | Result | Time and price |
+|---|---|---|
+| `5x30`, every type of chart and diagram | 150 entries in 9 categories, `+30` at each of the 5 rounds, then it stopped | 9 min 10 s, $3.49 |
+| the same 150, compared by hand with a separate catalogue of 450 that the agents never saw | 136 are in it, 14 are not | |
+| `1x10` from a list of 330 chart types | 10 new entries | 2 min 18 s, $1.38 |
+| a trap for the second agent: 10 entries prepared by hand | rejected the 6 known charts under another name ("80/20 curve" for the Pareto chart) and the invented one, kept the 3 new ones | $0.43 |
 
-- one round of 10 from that list: 10 new entries, none rejected, 2 min 18 s, $1.38;
-- a trap for the second agent, 10 entries prepared by hand: it rejected the 6 known charts under another name ("80/20 curve" for the Pareto chart) and the invented one, and kept the 3 new ones, for $0.43.
+The last round was still full each time: that is what was asked for, not all there is. `10x30` has not been measured.
 
 If you give no size, Claude proposes one and waits for your answer. The page is in English or French.
 
@@ -122,7 +126,7 @@ After the number of rounds you gave. Rounds follow one another without a questio
 - The state lives on disk, and a script applies the rules: the agents answer yes or no, the script keeps, scores and counts.
 - The script re-opens every quoted line of a file before delivery, and downgrades an idea whose proof is gone.
 - A source that could not be read is said on the page, which then never passes for complete.
-- 155 tests: `python3 -m unittest discover -s tests`
+- 157 tests: `python3 -m unittest discover -s tests`
 
 An earlier method, with angles frozen at the start and mined over several rounds, is still there: ask for an "angle run". `SKILL.md` describes both.
 

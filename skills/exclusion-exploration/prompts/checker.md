@@ -44,7 +44,7 @@ Try to refute the idea first, then give one `status`:
 
 ## Output
 
-**Do not copy what the agent wrote.** Its name, category, idea and change are kept as they are. Add `label`, `family` (the category), `why` (the idea) or `change` to a check only to correct them, in the language of the question: a wrong name, a category that duplicates another one, an unclear sentence. Sizes: `label` 60 characters, `family` 24, `why` 160, `change` 90. Use plain words that someone outside the field understands.
+**Do not copy what the agent wrote.** Its name, category, idea and change are kept as they are. Add `label`, `family` (the category), `why` (the idea) or `change` to a check only to correct them, in the language of the question: a wrong name, a category that duplicates another one or holds a single entry (move it to a broader one that exists), an unclear sentence. Sizes: `label` 60 characters, `family` 24, `why` 160, `change` 90. Use plain words that someone outside the field understands.
 
 Write `RUN_DIR/rounds/r<ROUND>-verdicts.json`: plain JSON, UTF-8, one check per entry.
 

@@ -108,7 +108,7 @@ h2{font-size:18px;line-height:1.3;margin:0 0 10px;color:var(--sky)}
 p{margin:0}
 .cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(24px,5vw,56px);align-items:start;margin-top:28px}
 #sum{font-weight:600;margin-bottom:12px}
-#map{display:grid;grid-template-columns:repeat(var(--k),minmax(0,1fr));gap:14px var(--gap);align-items:start}
+#map{display:grid;grid-template-columns:repeat(auto-fill,calc(10*var(--s) + 9*var(--g)));gap:14px 22px;align-items:start}
 .block h3{display:flex;justify-content:space-between;gap:8px;margin:0 0 5px;font-weight:400;font-size:13px;line-height:1.3}
 .block h3 b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .block h3 i{font-style:normal;flex:none;color:var(--soft);font-variant-numeric:tabular-nums}
@@ -135,7 +135,7 @@ button.c:hover,button.c[aria-pressed=true],button:focus-visible{outline:2px soli
 summary{cursor:pointer;color:var(--soft);font-size:14px}
 details p{font-size:14px;color:var(--soft);margin-top:6px}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:480px){#map{row-gap:12px}.block h3{font-size:12px}}
+@media(max-width:480px){#map{gap:12px 16px}.block h3{font-size:12px}}
 </style></head><body><main>
 <h1 id="q"></h1>
 <div class="cols"><section><p id="sum"></p><div id="map"></div><p id="info"></p><ul class="leg" id="leg"></ul></section><section id="side" aria-live="polite"></section></div></main>
@@ -147,12 +147,9 @@ const fill=(s,o)=>s.replace(/\\{(\\w)\\}/g,(_,k)=>o[k]);
 const work=(N&&N.checking)||[],rows=d.rows.map(r=>({name:r.name,cells:r.cells,work:[]}));
 work.forEach(([f,t])=>{let r=rows.find(r=>r.name.toLowerCase()===f.toLowerCase());if(!r)rows.push(r={name:f,cells:[],work:[]});r.work.push(t)});
 const all=rows.flatMap(r=>r.cells),good=all.filter(c=>c.kind!=='bl'),size=all.length+work.length,turns=d.new.length;
-// More entries: more columns of blocks, so smaller squares, always the full width.
-const fit=()=>{const W=$('map').clientWidth,gap=innerWidth<=480?16:22,css=document.documentElement.style;
-const want=Math.max(10,Math.min(26,26*Math.sqrt(100/Math.max(size,1))))*11.4,k=Math.max(1,Math.floor((W+gap)/(want+gap)+.7));
-const B=(W-(k-1)*gap)/k,g=B>250?4:B>170?3:2;
-css.setProperty('--k',k);css.setProperty('--gap',gap+'px');css.setProperty('--g',g+'px');css.setProperty('--s',(B-9*g)/10+'px')};
-fit();addEventListener('resize',fit);
+const two=innerWidth<=480&&size>180?Math.floor((($('map').clientWidth-16)/2-27)/10):26; // a phone shows two blocks side by side
+const s=Math.max(10,Math.min(two,Math.round(26*Math.sqrt(100/Math.max(size,1))))),css=document.documentElement.style;
+css.setProperty('--s',s+'px');css.setProperty('--g',(s>19?4:s>12?3:2)+'px');
 $('q').textContent=d.question;
 const open=(c,b)=>{document.querySelectorAll('#map [aria-pressed=true]').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');
 if(!R){$('info').textContent=`${c.title}. ${T[c.kind]}.`;return}
