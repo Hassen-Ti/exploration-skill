@@ -73,7 +73,8 @@ class GridFixture(unittest.TestCase):
 
     def check(self, rnd, i, **over):
         return dict({"candidate": f"C{rnd}.{i}", "criteria": dict(YES), "value": 2,
-                     "status": "consistent", "closest": "K01.1: another mechanism"}, **over)
+                     "status": "consistent", "how": "seen", "shows": "the total keeps its cents",
+                     "recognised": "unknown", "closest": "K01.1: another mechanism"}, **over)
 
     def reject(self, rnd, i, name="specific", **over):
         return self.check(rnd, i, criteria=dict(YES, **{name: False}), reason="why", **over)
@@ -193,6 +194,15 @@ class TestExclusionList(GridFixture):
         self.applied(rnd, [self.check(rnd, 1, closest="K01.1: another cause")])
         self.assertEqual(self.state()["items"][1]["closest"], "K01.1: another cause")
 
+    def test_the_same_name_never_enters_twice(self):
+        rnd = self.propose(["Pie chart", "PIE-CHART"])
+        both = [self.check(rnd, 1), self.check(rnd, 2)]
+        self.assertIn("C01.1 already has the name", self.judge(rnd, both)[2])
+        self.applied(rnd, [both[0], self.reject(rnd, 2, "new", of="C01.1")])
+        rnd = self.propose(["Pié chart"])
+        self.assertIn("K01.1 already has the name", self.judge(rnd, [self.check(rnd, 1)])[2])
+        self.assertEqual(self.applied(rnd, [self.check(rnd, 1, label="Pie chart of pies")])["kept"], 1)
+
     def test_what_the_user_already_knows_is_on_the_list(self):
         self.ok("known", self.run_dir, "Rounding error")
         self.assertIn("U1 Rounding error", self.read("exclusions.md"))
@@ -297,6 +307,24 @@ class TestQuality(GridFixture):
             self.assertIn(message, err)
         self.assertIn("exactly one check", self.judge(rnd, [])[2])
         self.assertEqual(before, self.state())
+
+    def test_the_proof_is_about_the_idea(self):
+        rnd = self.propose(1)
+        sure = {"status": "confirmed", "evidence": GOOD}
+        for over, message in (({"how": "web"}, "how must be"), ({"shows": " "}, "not where it is"),
+                              ({"shows": "x" * 201}, "201 characters"),
+                              ({"recognised": "famous"}, "recognised must"),
+                              ({"recognised": "reference"}, "by whom"),
+                              ({"recognised": "common: " + "x" * 113}, "113 characters"),
+                              (dict(sure, how="reasoned"), "reasoning alone"),
+                              (dict(sure, how="source", recognised="rare"), "nobody recognises")):
+            code, _, err = self.judge(rnd, [self.check(rnd, 1, **over)])
+            self.assertEqual(code, 2, over)
+            self.assertIn(message, err)
+        self.applied(rnd, [self.check(rnd, 1, **dict(sure, how="tested", recognised="Common: ledgers"))])
+        cell = self.shown()["rows"][0]["cells"][0]
+        self.assertEqual((cell["how"], cell["shows"], cell["known"], cell["kind"]),
+                         ("tested", "the total keeps its cents", ["common", "ledgers"], "v3"))
 
     def test_the_log_shows_the_decisions(self):
         rnd = self.propose(1)
@@ -487,10 +515,11 @@ class TestCatalogue(GridFixture):
     def test_what_was_set_aside_is_said(self):
         rnd = self.propose(4)
         self.applied(rnd, [self.reject(rnd, 1, "useful")]
-                     + [self.check(rnd, i) for i in (2, 3, 4)])
+                     + [self.check(rnd, i) for i in (2, 3)]
+                     + [self.check(rnd, 4, status="refuted", evidence=GOOD, shows="it does round")])
         self.ok("grid", self.run_dir, "--finish")
         self.ok("finalize", self.run_dir)
-        self.assertEqual(self.shown()["notes"]["out"], [["entry 01 1", "why"]])
+        self.assertEqual(self.shown()["notes"]["out"], [["entry 01 1", "why"], ["entry 01 4", "it does round"]])
 
 
 class TestCriteria(GridFixture):

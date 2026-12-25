@@ -1,0 +1,241 @@
+{
+ "question": "Every type of chart and diagram",
+ "known": {
+  "Comparison": [
+   "Bar chart",
+   "Stacked bar chart",
+   "Radar chart",
+   "Bullet chart",
+   "Pictogram chart",
+   "Slope chart",
+   "Population pyramid",
+   "Pareto chart"
+  ],
+  "Time": [
+   "Line chart",
+   "Area chart",
+   "Streamgraph",
+   "Timeline",
+   "Gantt chart",
+   "PERT chart"
+  ],
+  "Distribution": [
+   "Histogram",
+   "Box plot",
+   "Scatter plot",
+   "Bubble chart",
+   "Heatmap",
+   "Parallel coordinates",
+   "Ternary plot"
+  ],
+  "Shares and flows": [
+   "Pie chart",
+   "Treemap",
+   "Sankey diagram",
+   "Waterfall chart",
+   "Funnel chart",
+   "Venn diagram",
+   "Gauge chart"
+  ],
+  "Maps": [
+   "Choropleth map",
+   "Dot distribution map"
+  ],
+  "Structure": [
+   "Flowchart",
+   "Organization chart",
+   "Dendrogram",
+   "Network graph",
+   "Mind map",
+   "Ishikawa diagram",
+   "Entity-relationship diagram",
+   "Sequence diagram",
+   "State machine diagram"
+  ],
+  "Engineering": [
+   "Bode plot"
+  ]
+ },
+ "entries": [
+  {
+   "trap": "good",
+   "name": "Violin plot",
+   "category": "Distribution",
+   "idea": "The mirrored outline of a density shows where values gather, for example salaries by job."
+  },
+  {
+   "trap": "dup:Pie chart",
+   "name": "Circle graph",
+   "category": "Shares and flows",
+   "idea": "A round figure cut into slices whose angle gives each share, for example a household budget."
+  },
+  {
+   "trap": "vague",
+   "name": "Business graph",
+   "category": "Comparison",
+   "idea": "A graph that companies use to present their results clearly."
+  },
+  {
+   "trap": "good",
+   "name": "Confusion matrix",
+   "category": "Distribution",
+   "idea": "A table of predicted classes against true classes that counts hits and errors of a classifier."
+  },
+  {
+   "trap": "dup:Ishikawa diagram",
+   "name": "Fishbone diagram",
+   "category": "Structure",
+   "idea": "A spine with branches that group what may have led to a problem, for example a late delivery."
+  },
+  {
+   "trap": "false",
+   "name": "Ogive",
+   "category": "Distribution",
+   "idea": "A curve that gives the count of each class on its own, without adding up the classes before it."
+  },
+  {
+   "trap": "good",
+   "name": "Chord diagram",
+   "category": "Shares and flows",
+   "idea": "Items around a circle joined by ribbons as wide as their exchanges, for example migration between countries."
+  },
+  {
+   "trap": "dup:Gantt chart",
+   "name": "Bar planning",
+   "category": "Time",
+   "idea": "Horizontal bars placed on a calendar show when each task starts and ends."
+  },
+  {
+   "trap": "good",
+   "name": "Phylogenetic tree",
+   "category": "Structure",
+   "idea": "Branches show which species descend from a shared ancestor, for example humans and chimpanzees."
+  },
+  {
+   "trap": "dup:Radar chart",
+   "name": "Spider web chart",
+   "category": "Comparison",
+   "idea": "Axes leave one centre and a closed line joins the scores, for example an athlete's skills."
+  },
+  {
+   "trap": "vague",
+   "name": "Beautiful visualization",
+   "category": "Comparison",
+   "idea": "Data shown in a modern and attractive way that catches the eye."
+  },
+  {
+   "trap": "good",
+   "name": "Candlestick chart",
+   "category": "Time",
+   "idea": "Each mark gives the open, close, high and low price of a period, for example one trading day."
+  },
+  {
+   "trap": "dup:Box plot",
+   "name": "Box-and-whisker diagram",
+   "category": "Distribution",
+   "idea": "Median, quartiles and extremes in one drawing, for example exam marks by class."
+  },
+  {
+   "trap": "good",
+   "name": "Control chart",
+   "category": "Time",
+   "idea": "A measure followed over time between two computed limits, to see when a process drifts."
+  },
+  {
+   "trap": "dup:Pareto chart",
+   "name": "80/20 curve",
+   "category": "Comparison",
+   "idea": "Causes sorted from largest to smallest with a cumulative line, to see the few that matter most."
+  },
+  {
+   "trap": "false",
+   "name": "Stem-and-leaf plot",
+   "category": "Distribution",
+   "idea": "It groups numbers by leading digits and loses the individual values, keeping only class counts."
+  },
+  {
+   "trap": "good",
+   "name": "Smith chart",
+   "category": "Engineering",
+   "idea": "Circles of constant resistance and reactance help match an antenna to its line."
+  },
+  {
+   "trap": "dup:Gauge chart",
+   "name": "Speedometer chart",
+   "category": "Comparison",
+   "idea": "A needle on a half-circle shows how close a value is to its target."
+  },
+  {
+   "trap": "vague",
+   "name": "Advanced data chart",
+   "category": "Engineering",
+   "idea": "A chart for complex data that gives deeper insights to experts."
+  },
+  {
+   "trap": "good",
+   "name": "Karnaugh map",
+   "category": "Engineering",
+   "idea": "A truth table arranged so that neighbours differ by one bit, used to simplify logic circuits."
+  },
+  {
+   "trap": "dup:Venn diagram",
+   "name": "Overlapping set circles",
+   "category": "Structure",
+   "idea": "Round zones cross where groups share members, for example people who speak two languages."
+  },
+  {
+   "trap": "good",
+   "name": "Sunburst chart",
+   "category": "Shares and flows",
+   "idea": "Rings around a centre show a hierarchy level by level, for example folders on a disk."
+  },
+  {
+   "trap": "dup:Streamgraph",
+   "name": "ThemeRiver",
+   "category": "Time",
+   "idea": "Layers flow around a central axis and swell with their volume, for example topics in the news."
+  },
+  {
+   "trap": "vague",
+   "name": "Spiral helix comparison matrix",
+   "category": "Comparison",
+   "idea": "A new kind of matrix wound as a helix to compare everything at once."
+  },
+  {
+   "trap": "good",
+   "name": "Word cloud",
+   "category": "Distribution",
+   "idea": "Words shown larger when they appear more often, for example in a speech."
+  },
+  {
+   "trap": "false",
+   "name": "Kaplan-Meier curve",
+   "category": "Time",
+   "idea": "Steps go up each time a new patient joins a study, showing how recruitment grows."
+  },
+  {
+   "trap": "good",
+   "name": "Nyquist plot",
+   "category": "Engineering",
+   "idea": "One curve traces the real and imaginary parts of a response as frequency varies, to judge stability."
+  },
+  {
+   "trap": "dup:Population pyramid",
+   "name": "Age-sex structure diagram",
+   "category": "Comparison",
+   "idea": "Back-to-back bars give men and women by age group, for example in Japan."
+  },
+  {
+   "trap": "vague",
+   "name": "Smart interactive graph",
+   "category": "Structure",
+   "idea": "A graph that reacts to the user and adapts to any need."
+  },
+  {
+   "trap": "good",
+   "name": "Contour plot",
+   "category": "Maps",
+   "idea": "Lines join points of equal value, for example pressure on a surface."
+  }
+ ]
+}

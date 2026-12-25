@@ -20,6 +20,7 @@ the rules, page.py the pages.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional
 
 LEVELS = {"quick": (2, 6), "standard": (10, 30)}  # rounds x new cells per round; else "custom"
@@ -43,6 +44,11 @@ CHECK_STATUSES = {"confirmed", "absent-confirmed", "consistent", "unverified", "
 RELIABILITY = {"confirmed": 1.0, "absent-confirmed": 1.0, "assessed": 1.0,
                "consistent": 0.5, "refuted": 0.0, "assessed-no": 0.0}
 UNVERIFIED_WEIGHT = 0.25
+# How an idea was established, and whether others recognise it. Two different
+# questions from "is it true": a popular idea can be false.
+HOW = ("seen", "tested", "source", "reasoned")
+KNOWN = ("reference", "common", "rare", "unknown")
+SHOWS_SIZE, KNOWN_SIZE = 160, 90
 # An entry is a card read in about 15 seconds: characters asked for each field.
 # A field up to SLACK longer passes, so a batch is not redone for three letters.
 CARD = {"family": 24, "label": 60, "why": 160, "change": 90}
@@ -107,6 +113,55 @@ def size_problem(entry: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def recognition(check: Dict[str, Any]) -> List[str]:
+    """[level, by whom] from 'reference: ISO 5807'."""
+    level, _, who = str(check.get("recognised") or "").partition(":")
+    return [level.strip().lower(), who.strip()]
+
+
+def proof_problem(check: Dict[str, Any]) -> Optional[str]:
+    """Why the proof of a kept entry does not stand, or None. A page that
+    holds the name of a thing proves that the name exists, nothing more."""
+    how, shows = check.get("how"), str(check.get("shows") or "").strip()
+    level, who = recognition(check)
+    sure = check["status"] in ("confirmed", "absent-confirmed")
+    if how not in HOW:
+        return f"how must be one of {', '.join(HOW)}"
+    if not shows:
+        return "shows is empty: say what the proof establishes about the idea, not where it is"
+    if len(shows) > SHOWS_SIZE * SLACK:
+        return f"shows has {len(shows)} characters: rewrite it in {SHOWS_SIZE}"
+    if level not in KNOWN or (level in ("reference", "common") and not who):
+        return "recognised must be 'reference: by whom', 'common: where', 'rare' or 'unknown'"
+    if len(who) > KNOWN_SIZE * SLACK:
+        return f"recognised has {len(who)} characters: rewrite it in {KNOWN_SIZE}"
+    if sure and how == "reasoned":
+        return "reasoning alone is consistent, not confirmed: test it, or find where it is stated"
+    if sure and how == "source" and level not in ("reference", "common"):
+        return "a source nobody recognises is consistent, not confirmed"
+    return None
+
+
+def name_key(name: str) -> str:
+    """A name without case, accents, spaces or punctuation."""
+    plain = unicodedata.normalize("NFKD", name.casefold())
+    return "".join(c for c in plain if c.isalnum())
+
+
+def same_name(state: Dict[str, Any], checks: List[Dict[str, Any]]) -> Optional[str]:
+    """Two kept entries with the very same name, or None. Whether two names
+    are one thing is the checker's call; the same name twice never is."""
+    seen = {name_key(i["label"]): i["id"] for i in state["items"]
+            if i["state"] == "kept" or i.get("code") == "USER"}
+    for check in checks:
+        key = name_key(check["label"])
+        if key and key in seen:
+            return (f"{check['candidate']}: {seen[key]} already has the name \"{check['label']}\". Answer "
+                    f"new: false with `of`, or give a `label` that shows the difference")
+        seen[key] = check["candidate"]
+    return None
+
+
 def shape_problem(state: Dict[str, Any], check: Dict[str, Any]) -> Optional[str]:
     """Why a check cannot be used, or None."""
     names = [name for name, _ in state["grid"]["criteria"]]
@@ -128,7 +183,7 @@ def shape_problem(state: Dict[str, Any], check: Dict[str, Any]) -> Optional[str]
     if check["status"] not in ("unverified", "consistent") and \
             not str(check.get("evidence") or "").strip():
         return f"status {check['status']} needs evidence with a locator"
-    return None
+    return None if check["status"] == "unverified" else proof_problem(check)
 
 
 # --- the candidates file ---------------------------------------------------

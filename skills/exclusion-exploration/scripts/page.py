@@ -21,7 +21,11 @@ TEXT = {
            "pick": "Select a square to read the idea.",
            "v3": "Verified", "v2": "Probable", "v0": "Not verified", "bl": "Refuted",
            "on": "Being checked", "nw": "Added last",
-           "why": "What it is", "change": "What to do", "proof": "Proof", "more": "Full detail",
+           "why": "What it is", "change": "What to do", "proof": "Proof",
+           "shows": "Why it holds", "how": "How it was checked", "seen": "Read directly",
+           "tested": "Tested or computed", "source": "Stated by a source", "reasoned": "Reasoning only",
+           "known": "Recognised", "reference": "Yes, a reference", "common": "Yes, in common use",
+           "rare": "Little", "unknown": "Not known", "more": "Full detail",
            "now": "Working now", "list": "Exclusion list", "ideas": "{n} ideas", "round": "Round {r}",
            "Orchestrator": "Orchestrator", "gives": "gives the list of what is already found",
            "Agent": "Agent", "looks": "says what is missing: {n} new ideas wanted",
@@ -41,7 +45,11 @@ TEXT = {
            "pick": "Touche une case pour lire l’idée.",
            "v3": "Vérifiée", "v2": "Probable", "v0": "Pas vérifiée", "bl": "Réfutée",
            "on": "En cours de contrôle", "nw": "Dernier ajout",
-           "why": "Ce que c’est", "change": "Quoi faire", "proof": "Preuve", "more": "Détail complet",
+           "why": "Ce que c’est", "change": "Quoi faire", "proof": "Preuve",
+           "shows": "Pourquoi ça tient", "how": "Comment c’est vérifié", "seen": "Lu directement",
+           "tested": "Testé ou calculé", "source": "Dit par une source", "reasoned": "Raisonnement seul",
+           "known": "Reconnue", "reference": "Oui, fait référence", "common": "Oui, usage courant",
+           "rare": "Peu", "unknown": "On ne sait pas", "more": "Détail complet",
            "now": "Au travail maintenant", "list": "Liste d’exclusion", "ideas": "{n} idées", "round": "Tour {r}",
            "Orchestrator": "Orchestrateur", "gives": "donne la liste de ce qui est déjà trouvé",
            "Agent": "Agent", "looks": "dit ce qui manque : {n} idées nouvelles à trouver",
@@ -67,9 +75,12 @@ def kind(item: Dict[str, Any]) -> str:
 
 
 def _cell(item: Dict[str, Any]) -> Dict[str, Any]:
-    return {"id": item["id"], "title": item["label"], "kind": kind(item),
+    proof = item.get("verification") or {}
+    return {"how": proof.get("how", ""), "shows": proof.get("shows", ""),
+            "known": proof.get("recognised") or [],
+            "id": item["id"], "title": item["label"], "kind": kind(item),
             "why": item.get("why", ""), "change": item.get("change", ""),
-            "proof": (item.get("verification") or {}).get("evidence") or item["location"],
+            "proof": proof.get("evidence") or item["location"],
             "detail": item.get("text", "")}
 
 
@@ -166,6 +177,7 @@ details p{font-size:14px;color:var(--soft);margin-top:6px}
 .card h4{margin:0;font-size:17px;line-height:1.3;font-weight:600}
 .card p{font-size:15px;line-height:1.45}.card .top,.card .near,.card .src{color:var(--soft);font-size:13px}
 .card .top{display:flex;align-items:center;gap:7px}.card .top .c{width:12px;height:12px;flex:none}.card .top i{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums}
+.card .holds{font-size:14px}.card .holds b{color:var(--sky);font-weight:600}
 .card .do{border-left:2px solid var(--sky);padding-left:10px}.card .src{margin-top:auto}
 .card a,#idea a{color:var(--sky)}
 .more{margin-top:14px;background:none;border:1px solid var(--line);border-radius:8px;padding:9px 16px;font-size:15px}.more:hover{border-color:#fff}
@@ -187,6 +199,7 @@ work.forEach(([f,t])=>{let r=rows.find(r=>r.name.toLowerCase()===f.toLowerCase()
 const pic=c=>{const i=el('img');i.alt='';i.loading='lazy';i.src='data:image/svg+xml,'+encodeURIComponent(c.svg);return i};
 const proof=x=>{const s=el('span'),m=/^(https?:\\/\\/[^\\s"]+)\\s*(.*)$/s.exec(x);if(!m){s.textContent=x;return s}
 const u=m[1].split('/'),git=/^(raw\\.githubusercontent|github)\\.com$/.test(u[2])&&u[4],a=el('a','',git?`github.com/${u[3]}/${u[4]}`:u[2]);a.href=m[1];a.target='_blank';a.rel='noopener noreferrer';s.append(a,m[2]?' '+m[2]:'');return s};
+const known=c=>c.known.length?T[c.known[0]]+(c.known[1]?` (${c.known[1]})`:''):'';
 const all=rows.flatMap(r=>r.cells),good=all.filter(c=>c.kind!=='bl'),size=all.length+work.length,turns=d.new.length;
 const two=innerWidth<=480&&size>180?Math.floor((($('map').clientWidth-16)/2-27)/10):26; // a phone shows two blocks side by side
 const s=Math.max(10,Math.min(two,Math.round(26*Math.sqrt(100/Math.max(size,1))))),css=document.documentElement.style;
@@ -196,7 +209,7 @@ const open=(c,b)=>{document.querySelectorAll('#map [aria-pressed=true]').forEach
 if(!R){$('info').textContent=`${c.title}. ${T[c.kind]}.`;return}
 const box=el('div'),l=el('ul','list');box.id='idea';
 const add=(h,x,k)=>{if(!x)return;const i=el('li'),s=k?proof(x):el('span','',x);if(k)s.className=k;i.append(el('b','',h),s);l.append(i)};
-add(T.why,c.why||c.detail);add(T.change,c.change);add(T.proof,c.proof,'proof');
+add(T.why,c.why||c.detail);add(T.change,c.change);add(T.shows,c.shows);if(c.how){add(T.how,T[c.how]);add(T.known,known(c))}add(T.proof,c.proof,'proof');
 if(c.svg)box.append(pic(c));box.append(el('h2','',c.title),el('p','st',T[c.kind]),l);
 if(c.detail&&c.why){const m=el('details');m.append(el('summary','',T.more),el('p','',c.detail));box.append(m)}
 $('side').replaceChildren(box)};
@@ -232,7 +245,8 @@ const card=(c,f)=>{const a=el('article','card'),b=el('div'),t=el('p','top');if(c
 t.append(el('span','c '+c.kind),el('span','',T[c.kind]+(f?' · '+c.fam:'')),el('i','',String(c.n).padStart(3,'0')));b.append(t,el('h4','',c.title));
 if(c.why||c.detail)b.append(el('p','',c.why||c.detail));if(c.change)b.append(el('p','do',c.change));
 if(c.near.length){const n=el('p','near',T.near);n.append(el('b','',c.near[0]),d.lang==='fr'?' : ':': ',c.near[1]);b.append(n)}
-if(c.proof){const s=el('p','src');s.append(proof(c.proof));b.append(s)}a.append(b);return a};
+if(c.shows){const w=el('p','holds');w.append(el('b','',T[c.how]+(d.lang==='fr'?' : ':': ')),c.shows);b.append(w)}
+if(c.known.length||c.proof){const s=el('p','src');if(c.known.length)s.append(T.known+(d.lang==='fr'?' : ':': ')+known(c)+'. ');if(c.proof)s.append(proof(c.proof));b.append(s)}a.append(b);return a};
 const deck=(name,cells,first)=>{const f=el('section','fam'),g=el('div','deck');
 if(name){const h=el('h3','',name);h.append(el('i','',cells.length));f.append(h)}
 const put=n=>{const from=g.children.length;g.append(...cells.slice(from,from+n).map(c=>card(c,!name)));g.classList.toggle('mix',new Set(cells.slice(0,from+n).map(c=>!c.svg)).size>1);const left=cells.length-g.children.length;more.hidden=!left;more.textContent=fill(T.rest,{n:Math.min(left,60)})};

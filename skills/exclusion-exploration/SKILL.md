@@ -165,7 +165,7 @@ Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists th
 
 1. **Ask again.** A fresh agent (`prompts/draw.md`) receives the whole exclusion list and answers: is anything missing, and how many? It brings `CELLS` new entries.
 2. **Show.** `ledger.py fill RUN_DIR` puts them on the heatmap as "being checked". It refuses an agent that did not read the list whole.
-3. **Compare.** The checker (`prompts/checker.md`), another fresh agent, reads the whole list and compares each entry **by meaning**: it names the closest entry and the difference. Then it answers the criteria, and looks for the proof.
+3. **Compare.** The checker (`prompts/checker.md`), another fresh agent, reads the whole list and compares each entry **by meaning**: it names the closest entry and the difference. Then it answers the criteria, and proves **the idea, not its name**: is it true, how do we know (read, tested, stated by a source, reasoning only), is it recognised? The proof need not be on the web, and a page that only holds the name proves nothing.
 4. **Add.** `ledger.py record RUN_DIR` adds the accepted entries to the heatmap and to the exclusion list, under their category.
 
 A round must bring its cells: when some were rejected, the next `draw` belongs to the same round and asks only for the ones still missing, up to 3 agents per round. When an agent finds nothing new, the round closes short. Never pad it and never hide it: a short round shows that the bag is emptying. When `round_closed` is true, tell the user in one line: `say` holds the text ("Round 3 of 10: 30 new, 90 in all"). Do not ask whether to go on.
@@ -177,7 +177,7 @@ A round must bring its cells: when some were rejected, the next `draw` belongs t
 | a list of things (types, tools, methods) | `real`: does it exist, under a recognised name? `own form`: has it its own form or its own use? |
 | flaws, causes, risks, options, ideas (the default when none is given) | `precise`: one problem or proposal, in a clear situation? `specific`: swap the subject, does it become false? `grounded`: a source one can open, or reasoning one can check? `useful`: would one do something differently? |
 
-**Quality = value × reliability.** Value: 1 improves a detail, 2 changes a choice, 3 avoids a serious error. Reliability: verified 1, probable 0.5, not verified 0.25, refuted 0. Quoted evidence is re-opened when the draw is recorded; evidence that is not there drops the entry to probable. Reasoning alone is never more than probable.
+**Quality = value × reliability.** Value: 1 improves a detail, 2 changes a choice, 3 avoids a serious error. Reliability: verified 1, probable 0.5, not verified 0.25, refuted 0. Quoted evidence is re-opened when the draw is recorded; evidence that is not there drops the entry to probable. Reasoning alone, or a source nobody recognises, is never more than probable. Being recognised is shown apart and does not change the score: a popular idea can be false.
 
 **When it stops.** After the number of rounds given, and only then; the final page follows without a question. The user can stop earlier (`ledger.py grid RUN_DIR --finish`) or ask for more, during the run or after it (`ledger.py grid RUN_DIR --more N`, or `ledger.py extend RUN_DIR --rounds N`): the exclusion list carries over. "Continue" or "encore" without a number is one more round.
 

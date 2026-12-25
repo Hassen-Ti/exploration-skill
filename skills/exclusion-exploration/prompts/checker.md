@@ -22,7 +22,7 @@ Then answer `true` or `false` to each criterion of `framing.md`, using its exact
 - `new` is always there: `false` for the same name in another case, plural or language, the same thing in other words, a special case, or the same thing in another category. A variant with its own form or its own use is new: a confusion matrix is not just a heatmap. When `false`, give `of`: the id of the entry on the list, or of the candidate of this batch that you keep. A rejected entry that comes back with its defect fixed is new.
 - The others were chosen for this subject: apply the question as it is written. If an entry holds two things, judge the stronger one and name only that one in `label`. A plausible tone is not a proof.
 
-You are the only filter. A duplicate or a commonplace let through costs more than a marginal entry lost: the round asks again for what you reject.
+Two entries can never have the same name: the script refuses it. You are the only filter for the rest. A duplicate or a commonplace let through costs more than a marginal entry lost: the round asks again for what you reject.
 
 ## 2. The value, for an entry that passes them all
 
@@ -32,13 +32,21 @@ You are the only filter. A duplicate or a commonplace let through costs more tha
 
 ## 3. How far it is proven
 
-Try to refute the idea first, then give one `status`:
+**Prove the idea, not its name.** The sentence in `why` says something: is it true? A page, a repository or a function with that name shows that someone uses the name, and nothing about the sentence. Try to refute the sentence first, then answer three separate questions.
 
-- `confirmed`: you saw the proof. The object shows it, an official or primary source states it, or you ran it. For an algorithm, run it on a small case; for a formula, work a known example; for a hypothesis, find an observation that would be absent if it were false.
+**Is it true?** One `status`:
+
+- `confirmed`: you established the sentence itself. The proof does not have to be on the web: a test, a calculation or a worked example that anyone can redo is as good as a source, and often better. For an algorithm, run it on a small case; for a formula, work a known example; for a hypothesis, find an observation that would be absent if it were false; for a definition, find where a recognised source **says what the thing is**.
 - `absent-confirmed`: the idea says something is missing, and you searched everywhere it could be.
-- `consistent`: probable. Nothing contradicts it but the proof is partial: reasoning alone, or one secondary web page. **Reasoning alone never gives more than this.**
+- `consistent`: probable. Nothing contradicts it but the proof is partial: your own knowledge, reasoning alone, one secondary web page, or a source that names the thing without saying what `why` says.
 - `unverified`: you could not check it. Say why in `reason`.
-- `refuted`: the evidence could have shown it, and shows the opposite.
+- `refuted`: the evidence could have shown it, and shows the opposite. If only a detail of the sentence is wrong, correct `why` and judge the corrected sentence.
+
+**How do you know?** `how`: `seen` (read in the object), `tested` (run, computed, worked example), `source` (a source states it) or `reasoned` (reasoning or general knowledge). And `shows`, 160 characters or fewer, in the language of the question: what the proof establishes about the idea, in words the reader can check. Not "documented on GitHub", but "the code gives each word a size that grows with its count".
+
+**Is it recognised?** `recognised`: `reference: <standard, textbook, official documentation, founding paper>`, `common: <where it is in regular use, in several independent places>`, `rare` or `unknown`. Name only what you know to be so. Stars and downloads say that a thing is popular, never that it is true: they can support `common`, nothing else. A flaw or a cause found in the object is usually `unknown`, and that does not weaken it.
+
+`how: reasoned` is never `confirmed`, and neither is a source that is `rare` or `unknown`. Give `how`, `shows` and `recognised` for every entry you keep, except an `unverified` one.
 
 `confirmed` and `refuted` need `evidence` in a form the script can re-open: `object/file.py:12 "3 to 25 words copied verbatim"`, `URL "quote"`, or for an absence `absent: "literal searched" in object/file.py`. When you ran something, save the command and its output in `RUN_DIR/verification/r<ROUND>-<n>.txt` and quote that file the same way. Only run code you wrote yourself, on copies, with no network and no credentials; never run the object. When `REGULATED=yes` (health, law, tax, finance), only an official source confirms: add `"official": true`.
 
@@ -56,10 +64,12 @@ Write `RUN_DIR/rounds/r<ROUND>-verdicts.json`: plain JSON, UTF-8, one check per 
   "checks": [
     {"candidate": "C<ROUND>.1", "closest": "K02.4: same data, but shows the order over time",
      "criteria": {"new": true, "<name 2>": true, "<name 3>": true},
-     "value": 3, "status": "confirmed", "evidence": "object/file.py:12 \"...\""},
+     "value": 3, "status": "confirmed", "how": "seen", "shows": "<what the line proves about the idea>",
+     "recognised": "unknown", "evidence": "object/file.py:12 \"...\""},
     {"candidate": "C<ROUND>.2", "closest": "K01.7: another use",
      "criteria": {"new": true, "<name 2>": true, "<name 3>": true},
-     "value": 2, "status": "consistent", "family": "<corrected category>"},
+     "value": 2, "status": "consistent", "how": "reasoned", "shows": "<why it should be true>",
+     "recognised": "common: <where>", "family": "<corrected category>"},
     {"candidate": "C<ROUND>.3",
      "criteria": {"new": true, "<name 2>": false, "<name 3>": true},
      "reason": "<which criterion fails and why, one line>"},

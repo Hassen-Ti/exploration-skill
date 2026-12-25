@@ -1169,6 +1169,9 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
     problem = grid.family_problem(state, [c["family"] for c in checks if c["verdict"] == "KEEP"])
     if problem:
         raise LedgerError(problem)
+    problem = grid.same_name(state, [c for c in checks if c["verdict"] == "KEEP"])
+    if problem:
+        raise LedgerError(problem)
     keeps = {c["candidate"] for c in checks if c["verdict"] == "KEEP"}
     on_list = {i["id"] for i in state["items"]}
     for check in checks:
@@ -1194,6 +1197,8 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
             item["verification"] = {"status": check["status"], "batch": f"r{rnd}",
                                     "evidence": check.get("evidence", ""),
                                     "official": check.get("official"),
+                                    "how": check["how"], "shows": check["shows"],
+                                    "recognised": grid.recognition(check),
                                     "note": check.get("reason", "")}
             if item["verification"]["status"] in NEEDS_EVIDENCE and \
                     evidence_holds(item, run_dir) is False:

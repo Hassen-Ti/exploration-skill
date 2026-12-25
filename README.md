@@ -10,7 +10,7 @@ At the end, the same page also holds the **catalogue**: one card per entry, with
 
 ![The catalogue: cards with a drawing, a short description, the closest entry and a link to the proof, under a search box and two filters](assets/catalogue.png)
 
-*Cards of the same run, with the optional drawings.*
+*Cards of a trial round, with the optional drawings.*
 
 ## How it works
 
@@ -93,6 +93,16 @@ A flaw, a cause, a risk, a hypothesis, an algorithm, a formula, or simply one of
 
 The others get a score, **value (1 to 3) x reliability**: verified 1, probable 0.5, not verified 0.25, refuted 0.
 
+**The proof is about the idea, not its name.** Each entry answers three separate questions:
+
+| Question | Answer |
+|---|---|
+| Is it true? | verified, probable, not verified or refuted |
+| How do we know? | read directly, tested or computed, stated by a source, or reasoning only, with one sentence on what the proof shows |
+| Is it recognised? | a reference, in common use, little known, or not known, and by whom |
+
+A test or a calculation counts as much as a web page. A page that only holds the name proves nothing. Stars say that a thing is popular, not that it is true. Whether an idea is recognised is the word of the agent; only the first answer counts in the score.
+
 ## When it stops
 
 After the number of rounds you gave. Rounds follow one another without a question; stop earlier, or say "3 more rounds" at any time, even after the end. A round that cannot find its cells closes short and shows it: `+30, +30, +22`. The plugin never claims to have found everything, because nobody can prove that.
@@ -110,7 +120,9 @@ After the number of rounds you gave. Rounds follow one another without a questio
 - The state lives on disk, and a script applies the rules: the agents answer yes or no, the script keeps, scores and counts.
 - The script re-opens every quoted line of a file before delivery, and downgrades an idea whose proof is gone.
 - A source that could not be read is said on the page, which then never passes for complete.
-- 163 tests: `python3 -m unittest discover -s tests`
+- The script refuses the same name twice; duplicates under another name are the work of the checking agent.
+- That agent is measured on a trapped round: 10 duplicates under another name, 5 empty or invented entries, 3 false descriptions and 12 good entries. In the one run made so far it got all 30 right, for $0.53 (`tests/traps/traps.py`). One run on a well-known subject is a first sign, not a guarantee.
+- 171 tests of the script, the page in a real browser and the instructions of the agents: `python3 -m unittest discover -s tests`
 
 </details>
 

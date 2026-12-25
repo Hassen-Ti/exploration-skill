@@ -163,7 +163,10 @@ def cards(state: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 
 def notes(state: Dict[str, Any]) -> Dict[str, List[List[str]]]:
     """What the reader may ask about: what was set aside, and not read."""
-    return {"out": [[i["label"], i.get("reason", "")] for i in state["items"]
-                    if i["state"] != "kept" and i.get("code") and i["code"] != "USER"],
+    out = [[i["label"], i.get("reason", "")] for i in state["items"]
+           if i["state"] != "kept" and i.get("code") and i["code"] != "USER"]
+    out += [[i["label"], i["verification"].get("shows", "")] for i in state["items"]
+            if i["state"] == "kept" and not grid.valid(i)]  # refuted: say what showed it
+    return {"out": out,
             "unread": [[s["source"], s.get("detail", "")] for s in state["sources"]
                        if not s.get("resolved")]}
