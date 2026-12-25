@@ -7,7 +7,7 @@ Parameters given in the call: `RUN_DIR`, `MODE`, `LANGUAGE` (the user's language
 ## Inputs (inside RUN_DIR): use these and nothing else
 
 - `framing.md`: question, mode, angles and assumptions. In COMPLETE it also holds the goal, success criterion and limits.
-- `status.json`: counters, stop reason, angles, failures, verification counts and coverage estimate. It is the output of `ledger.py status`.
+- `status.json`: counters, stop reason, angles, failures, verification counts, coverage estimate and `sources_not_read`. It is the output of `ledger.py status`.
 - `items.md`: every kept item with its full text, priority and verification status.
 - `verification/*.json`: evidence, weights and missing data.
 - `exclusions.md`: rejected items, with their codes.
@@ -23,7 +23,7 @@ Parameters given in the call: `RUN_DIR`, `MODE`, `LANGUAGE` (the user's language
 - **VERDICT says which case applies:**
   - (a) verified findings: name the 1 to 3 that matter most;
   - (b) nothing verified: "Nothing confirmed. Strongest lead: X (status; missing: Y)";
-  - (c) run cut short: say so first, with the stop reason, before (a) or (b).
+  - (c) run cut short, or sources not read (the stop starts with `incomplete`, or `sources_not_read` is not empty): say so first, with the stop reason and the number of sources not read ("Incomplete: 2 sources could not be read, see the annex"), before (a) or (b). Never present such a run as complete.
 
 ## Template, EXPLAIN and EXPLORE
 
@@ -44,7 +44,7 @@ TO SETTLE
 - [id] <lead> (<status>) → <missing data>                     (at most 5, highest priority first; "+N more in the annex")
 
 COVERAGE
-<mode, profile> | <N rounds, stop reason> | <angles: closed / open> | <verified X of Y kept> | <blind-draw coverage estimate, or "not measured"> | <failures> | <EXPLAIN with a measurable effect: "explained X of Y"> | <parts not examined>
+<mode, profile> | <N rounds, stop reason> | <angles: closed / open / blocked> | <verified X of Y kept> | <blind-draw coverage estimate, or "not measured"> | <failures> | <EXPLAIN with a measurable effect: "explained X of Y"> | <parts not examined> | <"N source(s) not read (see annex)", or "all sources read">
 
 ACTION
 <what to do first: 1 to 3 lines>
@@ -60,6 +60,9 @@ In EXPLAIN, if more than about 20% of a measurable effect is unexplained, put "u
 ```
 QUESTION
 <the idea and the question, one sentence>
+
+VERDICT
+<1 to 2 sentences: what the verified additions change for the idea; case c first if the run is incomplete>
 
 ASSUMED GOAL AND LIMITS
 <goal | success criterion | limits, as framed; mark "assumed" what the user did not state>
@@ -77,7 +80,7 @@ REJECTED
 <counts by code; then only the rejections that contradict the plan or that the user may contest, one line each>
 
 REMAINING BLIND SPOTS
-<angles still open, unexamined parts, questions only the user can answer>
+<angles still open or blocked, unexamined parts, sources not read, questions only the user can answer>
 
 COVERAGE
 <as above>

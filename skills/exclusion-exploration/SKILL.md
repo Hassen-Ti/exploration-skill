@@ -13,7 +13,7 @@ Reliability comes from five invariants. Breaking one is a defect of the run, and
 
 1. **The state lives on disk, not in your memory.** `scripts/ledger.py` keeps the counters, angles, items, exclusion list and stop rule. It decides the next step, so two runs on the same input follow the same procedure.
 2. **Every role runs from a fixed prompt file** (`prompts/`), in a fresh subagent. Its output goes to a file that the ledger validates. Nothing is retyped from memory.
-3. **"Saturation" is earned.** An angle closes only when a round on it brings nothing new. The run stops for saturation only after every angle is closed, a judged angle-gap round finds no new angle, and, in standard and deep profiles, a blind draw finds nothing new.
+3. **"Saturation" is earned.** An angle closes only when a round on it **read everything it was given** and brought nothing new. An empty answer from a source that could not be read proves nothing: the angle stays open, then `blocked`, and the run is reported as incomplete. The run stops for saturation only after every angle is closed, a judged angle-gap round finds no new angle, and, in standard and deep profiles, a blind draw finds nothing new.
 4. **Every stop path ends with a reconciled report.** That covers saturation, budget, failure and interruption.
 5. **Only verified items are called verified.** Their evidence is re-opened mechanically before delivery.
 
@@ -64,7 +64,9 @@ Use `standard` by default. Use `quick` on a brevity request, or when framing fin
    - In COMPLETE, also the goal, the success criterion and the limits (`--goal`). Mark as "assumed" what the user did not state.
 3. **The object.** Pass the files under study with `--object`, so the ledger takes a snapshot of them. Every locator refers to that snapshot, so it does not drift while the run goes on. For a database or an API, record the query and the date of the extract instead.
 4. **The evidence.**
-   - List the sources and **probe each one once**: read one file, run one query or make one fetch. Note the ones that cannot be reached. If none can, say before phase 1 that the report will hold leads, not confirmed items.
+   - List the sources and **probe each one once**: read one file, run one query or make one fetch.
+   - When a probe fails (an error, HTTP 401/403/404/429, a timeout, a login page, an empty result), try **one** official equivalent: for a GitHub page, `gh api` or the raw file; for a web page, the publisher's API or document; for a repository, a local clone. If it works, copy the content into `RUN_DIR/evidence/` and use the copy.
+   - Otherwise record the source as not read: `--blocked-source "source | what happened"` at `init`, or `ledger.py blocked RUN_DIR "source" --detail "..."` later. If no source can be read, say before phase 1 that the report will hold leads, not confirmed items.
    - Copy anything that exists only in the chat (pasted text, screenshots, attachments) into `RUN_DIR/evidence/`, since subagents cannot see the conversation.
    - Set `--regulated` when the topic is health, law, tax or financial regulation.
 5. **Parts.** If the object is too large for one generator to read whole (about 1,500 lines, or several files or tables), list its parts with `--part`. Every angle must then see every part before it can close.
@@ -135,11 +137,13 @@ What the ledger enforces (do not re-implement it, but know it):
   - *productive*: at least one new item.
   - *dry*: nothing new, only duplicates or an empty answer. A dry round closes its angle, once that angle has seen every part.
   - *noisy*: only badly formed items. It does not prove the angle is exhausted, so two noisy rounds in a row are needed to close it.
+  - *unread*: nothing new, and the generator's `Read:` line shows it did not read everything (or the line is missing). It never closes an angle and never marks a part as seen. Two in a row mark the angle `blocked`, and three in a row, on any angles, stop phase 1 as "incomplete (sources blocked)". A blind draw that cannot read measures nothing.
+  - Every `Blocked:` line of a generator, and every `blocked_sources` entry of a verifier, goes to the list of sources not read.
 - **Scheduling.**
   - Untried angles come first.
   - Then the open angle whose last round hit the 10-item cap.
   - Then the highest last yield. The richest regions are mined, not starved.
-- **Saturation.** All angles are closed, then the angle-gap round adds nothing, then the blind draw is all duplicates. The blind draw's share of already-known items is the run's coverage estimate.
+- **Saturation.** All angles are closed, then the angle-gap round adds nothing, then the blind draw is all duplicates. The blind draw's share of already-known items is the run's coverage estimate. If any angle is `blocked`, or the blind draw could not read, the stop is "incomplete (sources blocked)" instead.
 - **Budget.** It counts every generator call, failed ones included. Divergence stops at 80% of `max_total_rounds`, so verification and the report always get to run.
 - **Recursion (EXPLAIN).**
   - Deepen the top 3 confirmed causes that cannot be acted on directly, breadth-first, each with an equal share of the remaining rounds.
@@ -203,15 +207,17 @@ The verifier role file holds the details. Here is what you must not bend:
 The writer follows `prompts/writer.md`:
 
 - a body of **450 words at most**, then an ANNEX that the ledger generates, with one line per item and its status;
-- VERDICT names only verified items, and says first if the run was cut short;
-- COVERAGE states the mode, profile, rounds, stop reason, angles, "verified X of Y", the coverage estimate, failures, and parts not examined;
+- VERDICT names only verified items, and says first if the run was cut short or a source could not be read;
+- COVERAGE states the mode, profile, rounds, stop reason, angles, "verified X of Y", the coverage estimate, failures, parts not examined, and "N source(s) not read";
+- the annex lists every source not read, with where it failed;
 - the report is written in the user's language; quotes stay verbatim.
 
 `ledger.py finalize RUN_DIR` then:
 
 - appends the annex;
 - re-checks the evidence;
-- reconciles the body against the state: each id appears at most once, VERDICT and KEY FINDINGS hold only verified items, RULED OUT holds only refuted ones, and COVERAGE gives the right counts.
+- reconciles the body against the state: each id appears at most once, VERDICT and KEY FINDINGS hold only verified items, RULED OUT holds only refuted ones, COVERAGE gives the right counts, and a run with sources not read says so in VERDICT and COVERAGE;
+- lists under `evidence_not_rechecked` the items whose evidence is a URL or a query, which it cannot re-open.
 
 On problems, fix the report, or re-run the writer when items were downgraded, then run `finalize` again until it returns `ok`.
 

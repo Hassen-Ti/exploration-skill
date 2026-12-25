@@ -15,7 +15,8 @@ Typical loop (see SKILL.md):
   ledger.py init RUN_DIR --mode explore --question "..." --angle "name | scope" ...
   ledger.py next RUN_DIR          -> {"action": "round", "round": "01", ...}
   (generator writes rounds/r01-candidates.md, judge writes rounds/r01-verdicts.json)
-  ledger.py record RUN_DIR        -> validates and applies round 01
+  ledger.py record RUN_DIR        -> validates and applies round 01 (a round
+                                     that did not read everything never closes)
   ...                             -> "angle-gap", "blind", "verify", "deepen", "report"
   ledger.py verified RUN_DIR verification/V1.json
   ledger.py status RUN_DIR        -> also writes status.json for the writer
@@ -53,6 +54,9 @@ LABEL_MAX_WORDS = 12
 DEEPEN_TOP = 3
 MIN_SUB_ROUNDS = 2
 MAX_FAILED_IN_A_ROW = 2
+MAX_UNREAD_PER_ANGLE = 2   # unread rounds in a row before an angle is "blocked"
+MAX_UNREAD_IN_A_ROW = 3    # unread rounds in a row, any angle, before phase 1 stops
+BLOCKED_STOP = "incomplete (sources blocked)"
 BODY_MAX_WORDS = 500
 QUOTE_WINDOW = 3  # lines around the cited line where the quote may sit
 
@@ -76,6 +80,16 @@ VERIFIED_ONLY_SECTIONS = {"VERDICT", "KEY FINDINGS", "WHAT WAS ADDED"}
 ID_RE = re.compile(r"\b((?:K\d+\.\d+)|(?:U\d+)|(?:X\d+))\b")
 CANDIDATE_RE = re.compile(r"^##\s+(C\d+\.\d+)\b", re.MULTILINE)
 EVIDENCE_RE = re.compile(r"([^\s\"]+):(\d+)\s*\"([^\"]+)\"")
+# The generator's access report. A round that did not read everything it was
+# given can never close an angle: an empty answer from a blocked source is not
+# proof that the angle is exhausted.
+READ_RE = re.compile(r"^\s*Read:\s*(\d+)\s*/\s*(\d+)", re.MULTILINE | re.IGNORECASE)
+BLOCKED_RE = re.compile(r"^\s*Blocked:\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
+NOT_READ_WORDS = re.compile(
+    r"incomplet|partial|partiel|blocked|bloqu|unread|not read|non lu|illisible|"
+    r"inaccessible|unreachable|could not be read|pas pu être lu", re.IGNORECASE)
+SNAPSHOT_SKIP = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv",
+                 "venv", ".mypy_cache", ".pytest_cache", ".tox", "exclusion-runs"}
 
 
 class LedgerError(Exception):
@@ -205,6 +219,7 @@ def _new_angle(index: int, name: str, scope: str, origin: str) -> Dict[str, Any]
         "last_yield": None,
         "overflow": False,
         "noisy_streak": 0,
+        "unread_streak": 0,
         "parts_seen": [],
     }
 
@@ -228,6 +243,44 @@ def _close(inv: Dict[str, Any], angle: Dict[str, Any], status: str) -> None:
 def _reopen(angle: Dict[str, Any]) -> None:
     angle["status"] = "open"
     angle["noisy_streak"] = 0
+    angle["unread_streak"] = 0
+
+
+def _split_blocked(text: str) -> Tuple[str, str]:
+    for sep in (" — ", " – ", " | ", " - "):
+        if sep in text:
+            source, _, detail = text.partition(sep)
+            return source.strip(), detail.strip()
+    return text.strip(), ""
+
+
+def read_access(cand_text: str) -> Tuple[str, List[Tuple[str, str]]]:
+    """('full' | 'partial' | 'none' | 'missing', blocked sources) from the
+    generator's `Read: N/M` and `Blocked: <source> — <what happened>` lines."""
+    blocked = [_split_blocked(b) for b in BLOCKED_RE.findall(cand_text)]
+    match = READ_RE.search(cand_text)
+    if not match:
+        return "missing", blocked
+    done, total = int(match.group(1)), int(match.group(2))
+    if done == 0 or total == 0:
+        return "none", blocked
+    if done < total or blocked:
+        return "partial", blocked
+    return "full", blocked
+
+
+def _note_source(state: Dict[str, Any], source: str, detail: str, origin: str,
+                 where: str) -> None:
+    sources = state.setdefault("sources", [])
+    for entry in sources:
+        if entry["source"] == source:
+            if where not in entry["where"]:
+                entry["where"].append(where)
+            if detail and not entry["detail"]:
+                entry["detail"] = detail
+            return
+    sources.append({"source": source, "detail": detail, "origin": origin,
+                    "where": [where]})
 
 
 def _diverge_limit(max_total_rounds: int) -> int:
@@ -273,6 +326,9 @@ def schedule(state: Dict[str, Any], offset: int = 0) -> Dict[str, Any]:
     if state["counters"]["failed_in_a_row"] >= MAX_FAILED_IN_A_ROW:
         _set_stop(inv, "failed (PHASE 1)")
         return {"action": "phase-1-done", "stop": inv["stop"]}
+    if state["counters"].get("unread_in_a_row", 0) >= MAX_UNREAD_IN_A_ROW:
+        _set_stop(inv, BLOCKED_STOP)
+        return {"action": "phase-1-done", "stop": inv["stop"]}
     if state["counters"]["total_rounds"] + offset >= inv["round_limit"]:
         _set_stop(inv, "budget")
         return {"action": "phase-1-done", "stop": inv["stop"]}
@@ -299,7 +355,11 @@ def schedule(state: Dict[str, Any], offset: int = 0) -> Dict[str, Any]:
         return dict(base, action="angle-gap")
     if state["budget"]["blind_draw"] and inv["blind_checked_at"] != inv["closures"]:
         return dict(base, action="blind")
-    _set_stop(inv, "saturation")
+    # Every angle is settled. It is saturation only if every one was read.
+    if inv.get("blind_blocked") or any(a["status"] == "blocked" for a in inv["angles"]):
+        _set_stop(inv, BLOCKED_STOP)
+    else:
+        _set_stop(inv, "saturation")
     return {"action": "phase-1-done", "stop": inv["stop"]}
 
 
@@ -335,7 +395,8 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
             raise LedgerError(f"object not found: {source}")
         target = _path(run_dir, "object", os.path.basename(os.path.normpath(source)))
         if os.path.isdir(source):
-            shutil.copytree(source, target, dirs_exist_ok=True)
+            shutil.copytree(source, target, dirs_exist_ok=True,
+                            ignore=_snapshot_ignore(run_dir))
         else:
             shutil.copy2(source, target)
         snapshot.extend(_hashes(target, run_dir))
@@ -361,7 +422,7 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
         "regulated": bool(args.regulated),
         "budget": budget,
         "counters": {"total_rounds": 0, "verifications_used": 0,
-                     "failed_in_a_row": 0},
+                     "failed_in_a_row": 0, "unread_in_a_row": 0},
         "phase": 1,
         "cursor": 0,
         "investigations": [root],
@@ -371,7 +432,11 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
         "resumes": [],
         "snapshot": snapshot,
         "injections": [],
+        "sources": [],
     }
+    for spec in args.blocked_source:
+        source, detail = _split_blocked(spec)
+        _note_source(state, source, detail, "framing", "framing")
     for n, label in enumerate(args.known, start=1):
         state["items"].append(_user_item(f"U{n}", label, "kept"))
     for n, label in enumerate(args.ruled_out, start=1):
@@ -405,6 +470,15 @@ def _new_investigation(inv_id, question, depth, parent_item, angles,
         "round_limit": limit if limit is not None
         else _diverge_limit(max_rounds_or_limit),
     }
+
+
+def _snapshot_ignore(run_dir: str):
+    """Leave out version control, caches, dependencies and the run itself
+    (a run folder inside the object would copy itself)."""
+    def ignore(folder: str, names: List[str]) -> List[str]:
+        return [n for n in names if n in SNAPSHOT_SKIP
+                or os.path.abspath(os.path.join(folder, n)) == run_dir]
+    return ignore
 
 
 def _hashes(target: str, run_dir: str) -> List[Dict[str, str]]:
@@ -453,6 +527,9 @@ def _render_framing(state: Dict[str, Any], args: argparse.Namespace) -> str:
         lines.append(f"- Goal criterion: {criterion}")
     for source in args.evidence:
         lines.append(f"- Evidence: {source}")
+    for entry in state["sources"]:
+        lines.append(f"- Source NOT read: {entry['source']}"
+                     + (f" — {entry['detail']}" if entry["detail"] else ""))
     if state["snapshot"]:
         lines.append("- Object snapshot (locators refer to these copies): "
                      + ", ".join(s["file"] for s in state["snapshot"][:20])
@@ -556,8 +633,7 @@ def verify_queue(state: Dict[str, Any]) -> List[str]:
         if (i["state"] == "kept" or i.get("code") == "USER")
         and (i["verification"] is None or i["needs_reverify"])
     ]
-    pending.sort(key=lambda i: (depth.get(i["inv"], 0) > 0 and False,
-                                not i["needs_reverify"], -int(i.get("priority") or 2),
+    pending.sort(key=lambda i: (not i["needs_reverify"], -int(i.get("priority") or 2),
                                 int(i.get("cost") or 2), i["id"]))
     out = []
     budget_depth0 = left - reserve
@@ -632,6 +708,9 @@ def apply_batch(state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
     _validate(state, kind, candidates, verdicts)
 
     inv = _inv(state)
+    access, blocked = read_access(cand_text)
+    for source, detail in blocked:
+        _note_source(state, source, detail, "generator", f"r{rnd}")
     if kind == "angles":
         return _apply_angles(state, inv, rnd, candidates, verdicts)
 
@@ -698,23 +777,44 @@ def apply_batch(state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
             _add_angle(inv, proposal["name"], proposal.get("scope", ""), "judge")
 
     outcome = _classify(len(kept_ids), verdicts)
+    if outcome != "productive" and access != "full":
+        outcome = "unread"  # nothing new, but not everything was read either
+    if outcome == "unread":
+        state["counters"]["unread_in_a_row"] = \
+            state["counters"].get("unread_in_a_row", 0) + 1
+    else:
+        state["counters"]["unread_in_a_row"] = 0
     if kind == "items":
         angle["rounds"] += 1
         angle["overflow"] = len(candidates) >= MAX_ITEMS_PER_ROUND
         angle["last_yield"] = len(kept_ids)
         angle["kept"] += sum(1 for i in kept_ids if _item(state, i)["angle"] == angle["id"])
-        if due.get("part") and due["part"] not in angle["parts_seen"]:
-            angle["parts_seen"].append(due["part"])
+        if access == "full" and due.get("part") and due["part"] not in angle["parts_seen"]:
+            angle["parts_seen"].append(due["part"])  # a part counts as seen only once read
         all_parts_seen = all(p in angle["parts_seen"] for p in inv.get("parts") or [])
+        if outcome != "unread":
+            angle["unread_streak"] = 0
         if outcome == "productive":
             angle["noisy_streak"] = 0
+        elif outcome == "unread":
+            angle["unread_streak"] = angle.get("unread_streak", 0) + 1
+            if angle["unread_streak"] >= MAX_UNREAD_PER_ANGLE:
+                angle["status"] = "blocked"  # not closed: never counts as exhausted
         elif outcome == "dry" and all_parts_seen:
             _close(inv, angle, "closed")
         elif outcome == "noisy":
             angle["noisy_streak"] += 1
             if angle["noisy_streak"] >= NOISY_ROUNDS_TO_CLOSE and all_parts_seen:
                 _close(inv, angle, "closed (noisy)")
+    elif outcome == "unread":  # blind draw that could not read: measures nothing
+        inv["blind_unread"] = inv.get("blind_unread", 0) + 1
+        if inv["blind_unread"] >= MAX_UNREAD_PER_ANGLE:
+            inv["coverage_estimate"] = ("not measured (the blind draw could not "
+                                        "read the sources)")
+            inv["blind_checked_at"] = inv["closures"]
+            inv["blind_blocked"] = True
     else:  # blind draw
+        inv["blind_unread"] = 0
         known = sum(1 for v in verdicts if v["verdict"] in DUP_CODES)
         judged = known + len([v for v in verdicts if v["verdict"] in KEEP_CODES])
         inv["coverage_estimate"] = (
@@ -743,7 +843,7 @@ def apply_batch(state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
               "kept": len(kept_ids), "dup": dups, "merged": merges,
               "rejected": len(verdicts) - dups - len(
                   [v for v in verdicts if v["verdict"] in KEEP_CODES]),
-              "outcome": outcome,
+              "outcome": outcome, "read": access,
               "overflow": len(candidates) >= MAX_ITEMS_PER_ROUND}
     state["rounds"].append(record)
     return dict(record, kept_ids=kept_ids,
@@ -799,20 +899,20 @@ def _validate(state, kind, candidates, verdicts) -> None:
                 raise LedgerError(f"{who}: a kept angle needs a label")
             continue
         if code == "KEEP":
-            _check_kept_shape(verdict, who, angle_ids, kind)
+            _check_kept_shape(verdict, who, angle_ids, kind, state["mode"])
         if code == "SPLIT":
             parts = verdict.get("into") or []
             if len(parts) < 2:
                 raise LedgerError(f"{who}: SPLIT needs 2 or more parts")
             for part in parts:
-                _check_kept_shape(part, who, angle_ids, kind)
+                _check_kept_shape(part, who, angle_ids, kind, state["mode"])
         if code == "DUP":
             target = verdict.get("of")
             if target not in kept_ids and target not in batch_keeps:
                 raise LedgerError(f"{who}: DUP of unknown item {target}")
 
 
-def _check_kept_shape(verdict, who, angle_ids, kind) -> None:
+def _check_kept_shape(verdict, who, angle_ids, kind, mode="explore") -> None:
     label = verdict.get("label") or ""
     if not label or words(label) > LABEL_MAX_WORDS:
         raise LedgerError(f"{who}: label must have 1 to {LABEL_MAX_WORDS} words")
@@ -820,6 +920,8 @@ def _check_kept_shape(verdict, who, angle_ids, kind) -> None:
         if verdict.get(key) not in (1, 2, 3):
             raise LedgerError(f"{who}: {key} must be 1, 2 or 3")
     angle = verdict.get("angle")
+    if mode == "complete" and angle == "decisions":
+        return  # COMPLETE: a choice for the user, listed under DECISIONS FOR YOU
     if kind == "blind" and angle not in angle_ids:
         raise LedgerError(f"{who}: a blind-draw item must be filed under an "
                           f"existing angle, got {angle}")
@@ -898,6 +1000,9 @@ def cmd_verified(args: argparse.Namespace) -> Dict[str, Any]:
         if state["regulated"] and status in VERIFIED and not result.get("official"):
             raise LedgerError(f"{item['id']}: regulated topic, {status} needs "
                               "\"official\": true (an official source)")
+    for spec in data.get("blocked_sources") or []:
+        source, detail = _split_blocked(str(spec))
+        _note_source(state, source, detail, "verifier", str(data.get("batch")))
     for result in results:
         item = _item(state, result["item"])
         item["verification"] = {k: result.get(k) for k in (
@@ -984,8 +1089,11 @@ def cmd_extend(args: argparse.Namespace) -> Dict[str, Any]:
             _add_angle(root, name, scope, "resume")
     if not args.angle:
         for angle in root["angles"]:
-            if angle["status"].startswith("closed (noisy)"):
+            if angle["status"].startswith("closed (noisy)") or angle["status"] == "blocked":
                 _reopen(angle)
+    root["blind_blocked"] = False
+    root["blind_unread"] = 0
+    state["counters"]["unread_in_a_row"] = 0
     state["phase"] = 1
     state["cursor"] = 0
     resume = {"n": len(state["resumes"]) + 1, "from_round": state["counters"]["total_rounds"],
@@ -1013,6 +1121,17 @@ def cmd_known(args: argparse.Namespace) -> Dict[str, Any]:
     _append_log(args.run_dir, f"- USER {'ruled out' if args.ruled_out else 'known'} "
                 f"mid-run: {item_id} {args.label}")
     return {"added": item_id}
+
+
+def cmd_blocked(args: argparse.Namespace) -> Dict[str, Any]:
+    """A source the orchestrator could not read (framing probe, a fetch that
+    failed). The report must then say it was not read."""
+    state = load(args.run_dir)
+    where = "framing" if state["counters"]["total_rounds"] == 0 else f"phase {state['phase']}"
+    _note_source(state, args.source, args.detail, "orchestrator", where)
+    save(args.run_dir, state)
+    _append_log(args.run_dir, f"- SOURCE NOT READ: {args.source} — {args.detail}")
+    return {"sources_not_read": len(state["sources"])}
 
 
 def cmd_add_angle(args: argparse.Namespace) -> Dict[str, Any]:
@@ -1107,6 +1226,16 @@ def render_annex(state: Dict[str, Any]) -> str:
         loc = (item["location"] or "").replace("|", "/")
         rows.append(f"| {item['id']} | {item['angle'] or '—'} | {label}{mark} | "
                     f"{_status(item)} | {loc} |")
+    sources = state.get("sources") or []
+    if sources:
+        rows += ["", f"Sources NOT read ({len(sources)}): nothing in this run comes "
+                 "from them, and the run cannot claim to cover them.", "",
+                 "| source | where | what happened |", "|---|---|---|"]
+        for entry in sources:
+            rows.append("| " + " | ".join(
+                str(x).replace("|", "/") for x in (
+                    entry["source"], ", ".join(entry["where"]), entry["detail"] or "—"))
+                + " |")
     return "\n".join(rows) + "\n"
 
 
@@ -1145,6 +1274,8 @@ def summary(state: Dict[str, Any]) -> Dict[str, Any]:
                 p for p in i.get("parts") or []
                 if not any(p in a["parts_seen"] for a in i["angles"]))}
             for i in state["investigations"]],
+        "sources_not_read": state.get("sources", []),
+        "not_deepened": _not_deepened(state),
         "kept": len(_kept(state)),
         "verified": f"{verified} of {len(_kept(state))}",
         "statuses": counts,
@@ -1154,6 +1285,28 @@ def summary(state: Dict[str, Any]) -> Dict[str, Any]:
         "resumes": state["resumes"],
         "injections": state["injections"],
     }
+
+
+def _not_deepened(state) -> List[Dict[str, str]]:
+    """EXPLAIN: confirmed causes that cannot be acted on and were not dug
+    into, with the reason, so that the report can say why."""
+    if state["mode"] != "explain":
+        return []
+    opened = {inv["parent_item"] for inv in state["investigations"]}
+    depth = {inv["id"]: inv["depth"] for inv in state["investigations"]}
+    out = []
+    for item in _kept(state):
+        if (_status(item) != "confirmed" or item.get("actionable") is not False
+                or item["id"] in opened):
+            continue
+        if depth.get(item["inv"], 0) >= state["budget"]["max_depth"]:
+            reason = "max depth"
+        elif any("rank" in n for n in item.get("notes", [])):
+            reason = "rank"
+        else:
+            reason = "budget"
+        out.append({"item": item["id"], "reason": reason})
+    return out
 
 
 def _count_codes(state) -> Dict[str, int]:
@@ -1202,9 +1355,11 @@ def _sections(body: str) -> Dict[str, str]:
     return {k: "\n".join(v) for k, v in out.items()}
 
 
-def recheck_evidence(state: Dict[str, Any], run_dir: str) -> List[str]:
+def recheck_evidence(state: Dict[str, Any], run_dir: str,
+                     skipped: Optional[List[str]] = None) -> List[str]:
     """Re-open every file locator of a verified or refuted item and look for
-    its quote near the cited line. Returns the ids that failed."""
+    its quote near the cited line. Returns the ids that failed; the ids whose
+    evidence is a URL or a query (not re-checkable here) go to `skipped`."""
     failed = []
     for item in _kept(state):
         ver = item.get("verification") or {}
@@ -1212,7 +1367,9 @@ def recheck_evidence(state: Dict[str, Any], run_dir: str) -> List[str]:
             continue
         matches = EVIDENCE_RE.findall(str(ver.get("evidence") or ""))
         if not matches:
-            continue  # URL or query evidence: not re-checkable here
+            if skipped is not None:
+                skipped.append(item["id"])  # URL or query evidence
+            continue
         ok = False
         for path, line_no, quote in matches:
             full = path if os.path.isabs(path) else _path(run_dir, path)
@@ -1281,6 +1438,15 @@ def reconcile(state: Dict[str, Any], report: str) -> List[str]:
                         f"{len(_kept(state))})")
     if state["failures"] and not re.search(r"fail|échec|echec", coverage, re.I):
         problems.append("COVERAGE does not list the failures")
+    sources = state.get("sources") or []
+    full_stop = state["investigations"][0]["stop"] or ""
+    if (sources or full_stop.startswith("incomplete")) \
+            and not NOT_READ_WORDS.search(sections.get("VERDICT", "")):
+        problems.append(f"VERDICT does not say first that the run is incomplete: "
+                        f"{len(sources)} source(s) not read, stop: {full_stop}")
+    if sources and not re.search(rf"\b{len(sources)}\s+sources?\b", coverage, re.I):
+        problems.append(f"COVERAGE does not state the number of sources not read "
+                        f"(\"{len(sources)} source(s) not read\")")
     return problems
 
 
@@ -1289,8 +1455,9 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
     report_path = _path(args.run_dir, "report.md")
     if not os.path.exists(report_path):
         raise LedgerError("report.md is missing: run the writer first")
-    downgraded = []
-    for item_id in recheck_evidence(state, args.run_dir):
+    downgraded: List[str] = []
+    not_rechecked: List[str] = []
+    for item_id in recheck_evidence(state, args.run_dir, not_rechecked):
         item = _item(state, item_id)
         old = _status(item)
         item["verification"]["status"] = "consistent"
@@ -1315,6 +1482,7 @@ def cmd_finalize(args: argparse.Namespace) -> Dict[str, Any]:
     _append_log(args.run_dir, f"### Finalize — ok={not problems}\n"
                 + "\n".join(f"- {p}" for p in problems))
     return {"ok": not problems, "problems": problems, "downgraded": downgraded,
+            "evidence_not_rechecked": not_rechecked,
             "body_words": words(body), "report": report_path}
 
 
@@ -1348,6 +1516,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ruled-out", action="append", default=[])
     p.add_argument("--criterion", action="append", default=[])
     p.add_argument("--evidence", action="append", default=[])
+    p.add_argument("--blocked-source", action="append", default=[],
+                   help="'source | what happened': a source the framing probe "
+                   "could not read")
     p.add_argument("--effect", default="", help="EXPLAIN: the observed effect")
     p.add_argument("--goal", default="", help="COMPLETE: goal | success | limits")
     p.add_argument("--presence", choices=["interactive", "headless"],
@@ -1404,6 +1575,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("label")
     p.add_argument("--ruled-out", action="store_true")
     p.set_defaults(func=cmd_known)
+
+    p = sub.add_parser("blocked", help="record a source that could not be read")
+    p.add_argument("run_dir")
+    p.add_argument("source")
+    p.add_argument("--detail", default="")
+    p.set_defaults(func=cmd_blocked)
 
     p = sub.add_parser("add-angle", help="add an orchestrator angle")
     p.add_argument("run_dir")

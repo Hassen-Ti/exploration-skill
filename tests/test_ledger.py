@@ -63,8 +63,11 @@ class RunFixture(unittest.TestCase):
         return data
 
     def play(self, keeps=0, dups=(), quality=0, kind="items", angle=None,
-             priority=2, extra_verdicts=(), n_candidates=None, new_angles=()):
-        """Write a candidates file and a verdict file for the due round."""
+             priority=2, extra_verdicts=(), n_candidates=None, new_angles=(),
+             read="3/3", blocked=()):
+        """Write a candidates file and a verdict file for the due round.
+        `read` is the generator's `Read:` line (None leaves it out) and
+        `blocked` its `Blocked:` lines."""
         due = self.next()
         rnd = due["round"]
         if angle is None:
@@ -93,7 +96,12 @@ class RunFixture(unittest.TestCase):
         cands = [f"## C{rnd}.{i} title" for i in range(1, n_cand + 1)]
         with open(os.path.join(self.run_dir, "rounds", f"r{rnd}-candidates.md"),
                   "w", encoding="utf-8") as handle:
-            handle.write(f"# Round {rnd}\n" + ("\n".join(cands) or "ZERO ITEMS") + "\n")
+            head = [f"# Round {rnd}"]
+            if read is not None:
+                head.append(f"Read: {read} (object.md)")
+            head += [f"Blocked: {b}" for b in blocked]
+            handle.write("\n".join(head) + "\n"
+                         + ("\n".join(cands) or "ZERO ITEMS") + "\n")
         batch = {"round": rnd, "kind": kind, "angle": angle, "verdicts": verdicts,
                  "new_angles": list(new_angles)}
         with open(os.path.join(self.run_dir, "rounds", f"r{rnd}-verdicts.json"),
@@ -391,6 +399,190 @@ class TestExplain(RunFixture):
         self.assertEqual(nxt["investigation"], "I1")
         with open(os.path.join(self.run_dir, "exclusions.md"), encoding="utf-8") as h:
             self.assertIn("Parent causes", h.read())
+
+
+class TestUnreadableSource(RunFixture):
+    """A source that cannot be read must never pass for an exhausted angle,
+    and the report must say that it was not read."""
+
+    URL = "https://github.com/example/private-repo"
+
+    def _report(self, verdict, coverage_extra=""):
+        run("status", self.run_dir)
+        st = self.state()
+        total = st["counters"]["total_rounds"]
+        stop = st["investigations"][0]["stop"]
+        text = (f"QUESTION\nQ?\n\nVERDICT\n{verdict}\n\nCOVERAGE\nexplore, standard | "
+                f"{total} rounds, {stop} | verified 0 of 0 | {coverage_extra}\n\n"
+                "ACTION\nRead the source.\n\nANNEX — all items\n")
+        with open(os.path.join(self.run_dir, "report.md"), "w", encoding="utf-8") as h:
+            h.write(text)
+        return run("finalize", self.run_dir)
+
+    def test_blocked_source_is_reported_not_called_saturation(self):
+        """The failure on purpose: every generator gets HTTP 403 and reads
+        nothing. Before the fix this run ended on 'saturation' in 5 rounds,
+        with every angle closed: a report claiming full coverage."""
+        for _ in range(12):
+            if self.next()["action"] != "round":
+                break
+            code, data, err = self.play(read="0/0", blocked=[f"{self.URL} — HTTP 403"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(data["outcome"], "unread")
+        st = self.state()
+        inv = st["investigations"][0]
+        self.assertEqual(inv["stop"], "incomplete (sources blocked)")
+        self.assertFalse([a for a in inv["angles"] if a["status"].startswith("closed")])
+        self.assertEqual(st["counters"]["total_rounds"], 3)
+        self.assertEqual(st["sources"][0]["source"], self.URL)
+        status = run("status", self.run_dir)[1]
+        self.assertEqual(status["sources_not_read"][0]["source"], self.URL)
+        self.assertEqual(self.next()["action"], "report")
+        # A report that hides it is refused ...
+        code, data, _ = self._report("Nothing confirmed. Strongest lead: none.")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("VERDICT" in p and "not read" in p for p in data["problems"]))
+        self.assertTrue(any("COVERAGE" in p and "not read" in p for p in data["problems"]))
+        # ... and one that says it passes; the annex lists the source.
+        code, data, _ = self._report(
+            "Run incomplete (sources blocked): 1 source could not be read.",
+            "1 source not read (see annex)")
+        self.assertEqual(code, 0, data)
+        with open(os.path.join(self.run_dir, "report.md"), encoding="utf-8") as h:
+            self.assertIn(self.URL, h.read())
+
+    def test_partial_read_does_not_close_the_angle(self):
+        code, data, err = self.play(read="40/1200")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(data["outcome"], "unread")
+        self.assertEqual(data["angle_status"], "open")
+
+    def test_missing_read_line_counts_as_unread(self):
+        code, data, err = self.play(read=None)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(data["outcome"], "unread")
+
+    def test_full_read_still_closes(self):
+        code, data, _ = self.play(read="1200/1200")
+        self.assertEqual(data["outcome"], "dry")
+        self.assertEqual(data["angle_status"], "closed")
+
+    def test_productive_round_keeps_its_items_and_logs_the_source(self):
+        code, data, err = self.play(keeps=2, blocked=["evidence/sales.csv — empty file"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(data["outcome"], "productive")
+        self.assertEqual(self.state()["sources"][0]["source"], "evidence/sales.csv")
+
+    def test_two_unread_rounds_block_one_angle_and_the_run_goes_on(self):
+        for _ in range(6):
+            due = self.next()
+            if due["action"] != "round":
+                break
+            if due["angle"] == "A1":
+                self.play(read="0/0", blocked=["object/part-a — permission denied"])
+            else:
+                self.play()                          # A2, A3 read fully, dry
+        statuses = {a["id"]: a["status"] for a in self.state()["investigations"][0]["angles"]}
+        self.assertEqual(statuses, {"A1": "blocked", "A2": "closed", "A3": "closed"})
+        self.assertEqual(self.next()["action"], "angle-gap")
+        self.play(kind="angles", angle=None)
+        self.play(kind="blind", angle="BLIND")
+        self.assertEqual(self.next()["action"], "report")
+        self.assertEqual(self.state()["investigations"][0]["stop"],
+                         "incomplete (sources blocked)")
+
+    def test_unread_blind_draw_does_not_measure_coverage(self):
+        for _ in range(3):
+            self.play()
+        self.play(kind="angles", angle=None)
+        code, data, err = self.play(kind="blind", angle="BLIND", read="0/0",
+                                    blocked=[f"{self.URL} — timeout"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(data["outcome"], "unread")
+        self.assertIsNone(self.state()["investigations"][0]["coverage_estimate"])
+        self.assertEqual(self.next()["action"], "blind")    # retried once
+        self.play(kind="blind", angle="BLIND", read="0/0")
+        inv = self.state()["investigations"][0]
+        self.assertIn("not measured", inv["coverage_estimate"])
+        self.assertEqual(inv["stop"], "incomplete (sources blocked)")
+
+    def test_source_blocked_at_framing_must_be_reported(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run_dir = os.path.join(tmp.name, "run-b")
+        code, _, err = run("init", self.run_dir, "--mode", "explore", "--question", "Q?",
+                           "--object", self.obj, "--angle", "a", "--angle", "b",
+                           "--angle", "c", "--blocked-source", f"{self.URL} | HTTP 404")
+        self.assertEqual(code, 0, err)
+        for _ in range(3):
+            self.play()
+        self.play(kind="angles", angle=None)
+        self.play(kind="blind", angle="BLIND")
+        self.assertEqual(self.state()["investigations"][0]["stop"], "saturation")
+        code, data, _ = self._report("Nothing confirmed.")
+        self.assertEqual(code, 1)
+        code, data, _ = self._report("Nothing confirmed. 1 source could not be read.",
+                                     "1 source not read")
+        self.assertEqual(code, 0, data)
+
+    def test_orchestrator_can_record_a_blocked_source(self):
+        code, data, err = run("blocked", self.run_dir, "https://example.org/doc",
+                              "--detail", "proxy refused")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.state()["sources"][0]["origin"], "orchestrator")
+
+
+class TestKnownDefects(RunFixture):
+
+    def test_snapshot_skips_vcs_caches_and_the_run_itself(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        project = os.path.join(tmp.name, "project")
+        for sub in (".git", "node_modules", "__pycache__", "src"):
+            os.makedirs(os.path.join(project, sub))
+            with open(os.path.join(project, sub, "f.txt"), "w") as h:
+                h.write("x\n")
+        run_dir = os.path.join(project, "exclusion-runs", "r1")
+        code, _, err = run("init", run_dir, "--mode", "explore", "--question", "Q",
+                           "--object", project, "--angle", "a", "--angle", "b",
+                           "--angle", "c")
+        self.assertEqual(code, 0, err)
+        copied = os.listdir(os.path.join(run_dir, "object", "project"))
+        self.assertEqual(copied, ["src"])
+
+
+class TestComplete(RunFixture):
+    mode = "complete"
+    angles = ["unstated assumptions | a", "objections | b", "risks | c"]
+
+    def test_decisions_angle_is_accepted(self):
+        decision = {"candidate": "C01.1", "verdict": "KEEP", "label": "pick a pricing model",
+                    "priority": 2, "cost": 1, "angle": "decisions"}
+        code, data, err = self.play(extra_verdicts=[decision])
+        self.assertEqual(code, 0, err)
+        item = [i for i in self.state()["items"] if i["id"] == "K01.1"][0]
+        self.assertEqual(item["angle"], "decisions")
+
+    def test_complete_report_template_passes_finalize(self):
+        """The COMPLETE template must hold every section finalize requires."""
+        for _ in range(3):
+            self.play()
+        self.play(kind="angles", angle=None)
+        self.play(kind="blind", angle="BLIND")
+        self.assertEqual(self.next()["action"], "report")
+        run("status", self.run_dir)
+        with open(os.path.join(HERE, "..", "skills", "exclusion-exploration", "prompts",
+                               "writer.md"), encoding="utf-8") as h:
+            template = h.read().split("## Template, COMPLETE")[1].split("```")[1]
+        heads = [line for line in template.splitlines() if line.isupper()]
+        body = "\n\n".join(f"{h}\nnothing" for h in heads if h != "COVERAGE")
+        total = self.state()["counters"]["total_rounds"]
+        report = (body + f"\n\nCOVERAGE\ncomplete, standard | {total} rounds, saturation"
+                  " | verified 0 of 0\n\nANNEX — all items\n")
+        with open(os.path.join(self.run_dir, "report.md"), "w", encoding="utf-8") as h:
+            h.write(report)
+        code, data, _ = run("finalize", self.run_dir)
+        self.assertEqual(code, 0, data)
 
 
 if __name__ == "__main__":

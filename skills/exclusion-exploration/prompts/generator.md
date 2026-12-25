@@ -8,6 +8,8 @@ Parameters given in the call: `RUN_DIR`, `ROUND`, `ANGLE` (id), and `MODE`. With
 
 1. `framing.md`: the question, the mode, the goal criteria and the scope line of every angle. Your angle's scope is the one written there, word for word.
 2. The object: every file under `object/`, or only the part named for your angle in `framing.md`. Read it **completely**. If a read is cut, page through the rest. In your reply, say how many lines you read out of how many.
+
+**A source you cannot read is reported, never guessed.** A file, page or query may fail: an error, HTTP 401/403/404/429, a timeout, a login or paywall page, an empty or cut result. Then do not infer its content, and propose no item that depends on it. Put it on a `Blocked:` line (see Output). An honest `Read:` line costs nothing. A round that did not read everything can never close an angle, so a false `Read:` line hides a gap.
 3. `exclusions.md`: everything already found or rejected. (Skip it in a blind draw.)
 
 Open **only** these files. Do not open `rounds/`, `items.md`, `log.md` or `verification/`: your value comes from a fresh view, and earlier rounds would anchor you.
@@ -39,6 +41,7 @@ Write `RUN_DIR/rounds/r<ROUND>-candidates.md` in exactly this format:
 ```
 # Round <ROUND> — <ANGLE> — candidates
 Read: <lines read>/<total lines> (<files>)
+Blocked: <file or URL> — <what happened>
 ## C<ROUND>.1 <title>
 - Mechanism: ...
 - Prediction: ...
@@ -48,9 +51,11 @@ Read: <lines read>/<total lines> (<files>)
 - <K id>: <new locator> — <one line>
 ```
 
-If you have no item, write the header, the `Read:` line and the line `ZERO ITEMS`.
+- The `Read:` line is required. If you could read nothing, write `Read: 0/0`.
+- Write one `Blocked:` line per source you could not read, and none if you read everything.
+- If you have no item, write the header, the `Read:` and `Blocked:` lines and the line `ZERO ITEMS`.
 
-Reply with only: `<n> items, read <lines>/<total>` and the titles, one per line.
+Reply with only: `<n> items, read <lines>/<total>, <b> blocked` and the titles, one per line.
 
 ## Blind draw (BLIND=yes)
 

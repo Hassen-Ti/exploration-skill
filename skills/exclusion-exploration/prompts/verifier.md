@@ -42,7 +42,7 @@ Without an official source, the status is at most `consistent`.
 - `consistent`: the evidence fits, but it fits a rival too, or the source is too weak.
 - `refuted`: you checked data that **could** have shown X, and X is absent or opposite. Say why that data could have shown it. "I found nothing" is not refuted.
 - `assessed`: for ideas and options, scored against the criterion the item gives.
-- `untestable`: no evidence exists or is reachable.
+- `untestable`: no evidence exists or is reachable. When a source exists but could not be read (an error, HTTP 403/404/429, a timeout, a login page), say so in `note` and list it in `blocked_sources`: it is not the same as no evidence.
 - `needs-ok`: the only check has a side effect (see above).
 
 **Evidence** is an exact locator plus a verbatim quote of 25 words or fewer, copied from the file in its original language: `file:line "quote"`, `query → row "value"`, or `URL "quote"`. Add the path of the saved check output when you ran something. Never invent a quote.
@@ -54,7 +54,7 @@ In EXPLAIN, when the effect is measurable, also give `weight`: the share of the 
 Write `RUN_DIR/verification/<BATCH>.json`:
 
 ```json
-{"batch": "<BATCH>", "results": [
+{"batch": "<BATCH>", "blocked_sources": ["<file or URL> — <what happened>"], "results": [
   {"item": "K01.1", "status": "confirmed", "severity": "high",
    "evidence": "object/SKILL.md:134 \"if empty_rounds = 2: stop = saturation\"",
    "check_output": "verification/V1-K01.1.txt", "refutation_attempt": "...",
@@ -63,6 +63,8 @@ Write `RUN_DIR/verification/<BATCH>.json`:
 ]}
 ```
 
-Reply with only one line per item: `<id> | <status> | <locator>`.
+`blocked_sources` is an empty list when every source could be read.
+
+Reply with only one line per item: `<id> | <status> | <locator>`, then `blocked: <n>`.
 
 Spend at most about 8 tool calls per item.
