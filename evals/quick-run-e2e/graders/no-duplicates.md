@@ -1,6 +1,9 @@
 ---
 type: llm
-weight: 1
+weight: 2
+focus: { source: file, path: run/list.txt }
 ---
 
-Read the list of entries found (`list.txt`). The response passes if no two entries describe the same mechanism at the same place: the `=+` typo listed once, the missing negative-percent check listed once, and so on. An entry repeated under two names fails this grader.
+This is the list of flaws found in one small file, one numbered line per entry. The response passes if both hold:
+- there are at least 6 entries;
+- no two entries describe the same mechanism at the same place under two names (for example the overwritten total listed twice).
