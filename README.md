@@ -137,12 +137,27 @@ A script lets only plain shapes into the drawings. Nobody checks that a drawing 
 
 **Another way to run it.** For an object too large for one agent to read, or causes to dig into step by step, ask for an *angle run*: 4 to 8 angles fixed at the start, each explored over several rounds, and a written report at the end.
 
+## Is it better than asking Claude directly?
+
+**Not for a short list.** Measured on three subjects, 30 to 60 entries each, marked by two judges who did not know the source:
+
+| | Plugin | Claude alone, asked "what is still missing?" again and again |
+|---|---|---|
+| Good entries: new, true and useful | 119 of 119 | 120 of 120 |
+| Defects found, of 27 hidden in a program | 27 | 27 |
+| Entries that no other method found (list, code, causes) | **33, 0, 11** | 26, 1, 5 |
+| Entries marked verified, and found true by both judges | **44 of 44** | no proof given |
+| Price | $7.59 | $2.80 |
+
+So the plugin does not find more. You pay for the proof of each entry, the map, and the trace of what was set aside. Whether it does better on several hundred entries, what it is made for, has not been measured. [Method, thresholds set in advance and every figure](tests/benchmark/README.md).
+
 ## How far to trust it
 
 - **The checking agent was measured on a trapped round**: 10 duplicates under another name, 5 empty or invented entries, 3 false descriptions and 12 good entries. It got all 30 right, for $0.53. That is one run, on a well-known subject and a list of 40 names: a first sign, not a guarantee.
 - The script opens every quoted line of a file again before delivery, and lowers an idea whose proof is gone. It cannot open a web page again.
 - A source that could not be read is said on the page, which then never passes for complete.
-- 171 tests cover the script, the page in a real browser, and the instructions given to the agents. They say that the mechanism works, not that the ideas are good.
+- 175 tests cover the script, the page in a real browser, and the instructions given to the agents. They say that the mechanism works, not that the ideas are good.
+- 7 [behaviour tests](evals/README.md) run the plugin for real: it stays quiet when it is not needed, stops at the rounds asked for, and brings back nothing already on your list.
 
 ```
 python3 -m unittest discover -s tests              # the tests; the browser one needs Node and Playwright
@@ -153,6 +168,7 @@ python3 tests/traps/traps.py prepare RUN_DIR       # the trapped round, then `sc
 
 | Version | What changed |
 |---|---|
+| 5.3.1 | Measured against Claude alone. Proofs were sometimes lowered by mistake: fixed. A final message of 8 lines or fewer |
 | 5.3 | The proof is about the idea, not its name. The checking agent is measured. The same name is refused twice |
 | 5.2 | The catalogue under the heatmap, with search, filters and optional drawings |
 | 5.1 | A few broad categories. Everything in English |
@@ -170,7 +186,8 @@ skills/exclusion-exploration/
                     five others for an angle run
   scripts/          ledger.py (state and commands), grid.py (rounds, list, proof, score),
                     page.py (the page), catalog.py (cards and drawings)
-tests/              unit, browser and instruction tests; traps/ measures the checker
+tests/              unit, browser and instruction tests; traps/ measures the checker,
+                    benchmark/ compares the plugin with Claude alone
 evals/              claude plugin eval cases
 ```
 

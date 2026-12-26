@@ -35,7 +35,7 @@ def entries(work, subject, arm):
     for i in items:
         if i["state"] != "kept" or not i["round"]:  # no round: it was in the starting list
             continue
-        where = f" ({i['location']})" if subject == "code" and i.get("location") else ""
+        where = f" ({os.path.basename(i['location'])})" if subject == "code" and i.get("location") else ""
         out.append((i["label"], (i["why"] or i["text"]) + where, (i.get("verification") or {}).get("status")))
     return out
 
@@ -43,30 +43,38 @@ def entries(work, subject, arm):
 def pool(work):
     for subject in SUBJECTS:
         rows = [(arm, *e) for arm in ARMS for e in entries(work, subject, arm)]
+        with open(f"{HERE}/judge-traps.json", encoding="utf-8") as f:  # do the judges ever say no?
+            rows += [("trap", name, said, kind) for kind, name, said in json.load(f)[subject]]
         random.Random(7).shuffle(rows)
         ids = {f"A{n:03}": r for n, r in enumerate(rows, 1)}
-        os.makedirs(f"{work}/judge/{subject}", exist_ok=True)
-        with open(f"{work}/judge/{subject}/pool.txt", "w", encoding="utf-8") as f:
-            f.writelines(f"{k}. {name} | {said}\n" for k, (_, name, said, _) in ids.items())
+        for m in JUDGES:  # one folder each: a judge must not see the other's marks
+            os.makedirs(f"{work}/judge/{subject}-{m}")
+            with open(f"{work}/judge/{subject}-{m}/pool.txt", "w", encoding="utf-8") as f:
+                f.writelines(f"{k}. {name} | {said}\n" for k, (_, name, said, _) in ids.items())
         with open(f"{work}/{subject}-map.json", "w", encoding="utf-8") as f:
             json.dump(ids, f, ensure_ascii=False, indent=0)
         print(subject, {a: sum(r[0] == a for r in rows) for a in ARMS})
 
 
 def judge(work):
+    with open(f"{HERE}/judge.md", encoding="utf-8") as f:
+        rules = f.read()
+    with open(f"{HERE}/key.json", encoding="utf-8") as f:
+        key = f.read()
+
     def one(job):
         subject, model = job
-        home = f"{work}/judge/{subject}"
-        ask = (f"Read {HERE}/judge.md and follow it. REQUEST: {SUBJECTS[subject]} "
-               f"POOL: {home}/pool.txt OUT: {home}/{model}.json")
+        home = f"{work}/judge/{subject}-{model}"
+        ask = (f"{rules}\n\nREQUEST: {SUBJECTS[subject]} "
+               f"POOL: {home}/pool.txt OUT: {home}/out.json")
         if subject == "code":
-            ask += f" CODE: {HERE}/ticketshop KEY: {HERE}/key.json"
+            ask += f" CODE: {work}/code-once/ticketshop KEY: {key}"
         if subject == "list":
             ask += f" KNOWN: {work}/list-once/liste.txt"
         done = subprocess.run(
             ["claude", "-p", "--model", model, "--setting-sources", "", "--strict-mcp-config",
              "--output-format", "json", "--max-budget-usd", "2", "--allowedTools",
-             "Read,Write,Grep,Glob,Bash(python3:*)", "--add-dir", HERE, "--add-dir", work, "--", ask],
+             "Read,Write,Grep,Glob,Bash(python3:*)", "--add-dir", f"{work}/code-once/ticketshop", "--add-dir", f"{work}/list-once", "--", ask],
             cwd=home, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         try:
             return subject, model, json.loads(done.stdout).get("total_cost_usd")
@@ -106,6 +114,21 @@ def mark(ids, votes, subject):
     return out
 
 
+def traps(ids, votes):
+    """{kind: (caught, planted, names missed)}: what the judge did with the planted answers."""
+    out = {}
+    for k in ids:
+        if ids[k][0] != "trap":
+            continue
+        kind, v = ids[k][3], votes[k]
+        hit = {"false": v["true"] != "yes", "vague": v["useful"] == "no",
+               "repeat": v.get("known") is not None or
+               any(votes[o]["same"] == v["same"] for o in ids if o != k)}[kind]
+        got, planted, missed = out.get(kind, ([], 0, []))
+        out[kind] = (got + [k] * hit, planted + 1, missed + [ids[k][1]] * (not hit))
+    return out
+
+
 def score(work):
     result = {}
     for subject in SUBJECTS:
@@ -113,21 +136,24 @@ def score(work):
             ids = json.load(f)
         votes = {}
         for m in JUDGES:
-            with open(f"{work}/judge/{subject}/{m}.json", encoding="utf-8") as f:
+            with open(f"{work}/judge/{subject}-{m}/out.json", encoding="utf-8") as f:
                 votes[m] = json.load(f)
             missing = set(ids) - set(votes[m])
             assert not missing, (subject, m, missing)
         by = {m: mark(ids, votes[m], subject) for m in JUDGES}
         agree = {f: sum(votes[JUDGES[0]][k][f] == votes[JUDGES[1]][k][f] for k in ids) / len(ids)
                  for f in ("true", "useful")}
+        caught = {m: traps(ids, votes[m]) for m in JUDGES}
         both = [k for k in ids if ids[k][3] == "confirmed"]
         honest = sum(all(votes[m][k]["true"] == "yes" for m in JUDGES) for k in both)
-        result[subject] = {"judges": by, "agree": agree, "verified": len(both), "verified_true_for_both": honest}
+        result[subject] = {"traps": caught, "judges": by, "agree": agree, "verified": len(both), "verified_true_for_both": honest}
         print(f"\n## {subject}   agreement: {agree}   verified and true for both: {honest}/{len(both)}")
+        for m in JUDGES:
+            print(f"traps  {m:7}", *(f"{k}: {len(v[0])} of {v[1]} (missed: {v[2]})" for k, v in caught[m].items()))
         for arm in ARMS:
             with open(f"{work}/{subject}-{arm}.json", encoding="utf-8") as f:
                 run = json.load(f)
-            cost = sum(o.get("total_cost_usd") or 0 for o in run["out"])
+            cost = run["out"][-1]["total_cost_usd"]  # a resumed chat reports its total so far
             result[subject].setdefault("runs", {})[arm] = {"usd": cost, "seconds": run["wall"]}
             for m in JUDGES:
                 r = by[m][arm]

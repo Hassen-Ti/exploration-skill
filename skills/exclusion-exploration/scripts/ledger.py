@@ -109,7 +109,8 @@ SECTIONS = (
 VERIFIED_ONLY_SECTIONS = {"VERDICT", "KEY FINDINGS"}
 ID_RE = re.compile(r"(?<![\w./-])(K\d+\.\d+|U\d+|X\d+)(?![\w-]|\.\w)")  # not inside a path
 CANDIDATE_RE = re.compile(r"^##\s+(C\d+\.\d+)\b", re.MULTILINE)
-EVIDENCE_RE = re.compile(r"([^\s\"]+):(\d+)\s*\"([^\"]+)\"")
+# A file, its line if given, then a quote that may hold quotes itself.
+EVIDENCE_RE = re.compile(r"([^\s\"]+?)(?::(\d+)(?:-\d+)?)?\s*\"(?=[^\"])")
 # The generator's access report. A round that did not read everything it was
 # given can never close an angle: an empty answer from a blocked source is not
 # proof that the angle is exhausted.
@@ -1182,7 +1183,7 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
     batch["checks"] = checks  # the log shows the decisions
 
     local: Dict[str, str] = {}
-    kept = []
+    kept, demoted = [], []
     for check in checks:
         if check["verdict"] != "KEEP":
             continue
@@ -1206,6 +1207,7 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
                     status="untestable" if check["status"] == "refuted" else "consistent",
                     note=f"was {check['status']}; evidence not found on re-check")
                 item["needs_reverify"] = True
+                demoted.append(item["id"])
         local[check["candidate"]] = item["id"]
         kept.append(item)
     dups = 0
@@ -1250,7 +1252,8 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
                 say=(f"Round {turn['n']} of {state['grid']['planned']}: "
                      f"{grid.brought(state, turn)} new, {progress['cells']} in all"),
                 quality=round(sum(grid.quality(i) for i in kept), 2),
-                kept_ids=[i["id"] for i in kept], progress=progress, next=_next(state))
+                kept_ids=[i["id"] for i in kept], evidence_not_found=demoted,
+                progress=progress, next=_next(state))
 
 
 def _family(inv: Dict[str, Any], name: str) -> Dict[str, Any]:
@@ -2332,22 +2335,23 @@ def evidence_holds(item: Dict[str, Any], run_dir: str) -> Optional[bool]:
     evidence = str(ver.get("evidence") or "")
     if ver.get("status") == "absent-confirmed" and ABSENT_RE.search(evidence):
         return all(_absent(run_dir, quote, path) for quote, path in ABSENT_RE.findall(evidence))
-    files = [m for m in EVIDENCE_RE.findall(evidence)
-             if not m[0].startswith(("http:", "https:"))]
+    files = [m for m in EVIDENCE_RE.finditer(evidence)
+             if not m.group(1).startswith(("http:", "https:"))
+             and os.path.isfile(_path(run_dir, m.group(1)))]  # an absolute path stays as it is
     if not files:
         outside = URL_EVIDENCE_RE.findall(evidence) + QUERY_EVIDENCE_RE.findall(evidence)
         return None if any(words(q) >= MIN_QUOTE_WORDS for q in outside) else False
-    for path, line_no, quote in files:
-        if words(quote) < MIN_QUOTE_WORDS:
-            continue
-        full = path if os.path.isabs(path) else _path(run_dir, path)
-        if not os.path.isfile(full):
-            continue
-        with open(full, encoding="utf-8", errors="replace") as handle:
+    for match in files:
+        with open(_path(run_dir, match.group(1)), encoding="utf-8", errors="replace") as handle:
             lines = handle.read().splitlines()
-        start = max(0, int(line_no) - 1 - QUOTE_WINDOW)
-        window = " ".join(lines[start:int(line_no) + QUOTE_WINDOW])
-        if _norm(quote) in _norm(window):
+        if match.group(2):
+            line_no = int(match.group(2))
+            lines = lines[max(0, line_no - 1 - QUOTE_WINDOW):line_no + QUOTE_WINDOW]
+        window, rest = _norm(" ".join(lines)), evidence[match.end():]
+        # The quote ends at one of the next quotation marks: `get("id")` holds some.
+        quotes = [rest[:i] for i, char in enumerate(rest) if char == '"']
+        if any(len(re.findall(r"\w+", q)) >= MIN_QUOTE_WORDS and _norm(q) in window
+               for q in quotes):
             return True
     return False
 
@@ -2541,7 +2545,11 @@ def _finish_grid(run_dir: str, state: Dict[str, Any]) -> Dict[str, Any]:
     _atomic_write(_path(run_dir, "status.json"),
                   json.dumps(summary(state), ensure_ascii=False, indent=2) + "\n")
     _append_log(run_dir, "### Finished")
-    return {"ok": True, "page": _path(run_dir, "grid.html"), "list": _path(run_dir, "list.txt"),
+    return {"ok": True, "say": grid.last_words(state),
+            "page": _path(run_dir, "grid.html"), "list": _path(run_dir, "list.txt"),
+            "message": "Write 8 lines or fewer: `say`, the sources not read, the 3 entries to act on "
+                       "first if they are problems, then both paths. Do not list the entries: the "
+                       "page does.",
             "stop": state["investigations"][0]["stop"], "downgraded": downgraded,
             "sources_not_read": _unread_sources(state), **grid.summary(state)}
 

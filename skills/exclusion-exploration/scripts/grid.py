@@ -78,6 +78,14 @@ def quality(item: Dict[str, Any]) -> float:
     return int(item.get("priority") or 0) * RELIABILITY.get(status_of(item), UNVERIFIED_WEIGHT)
 
 
+def proof(state: Dict[str, Any]) -> Dict[str, int]:
+    """How many of the entries found by this run stand at each level of proof."""
+    weights = [RELIABILITY.get(status_of(i), UNVERIFIED_WEIGHT)
+               for i in state["items"] if valid(i) and i["round"]]
+    return {"verified": weights.count(1), "probable": weights.count(0.5),
+            "not verified": weights.count(UNVERIFIED_WEIGHT)}
+
+
 def valid(item: Dict[str, Any]) -> bool:
     """Kept and not refuted since."""
     return item["state"] == "kept" and RELIABILITY.get(status_of(item), 1) > 0
@@ -361,9 +369,17 @@ def summary(state: Dict[str, Any]) -> Dict[str, Any]:
             "new_per_round": yields(state),
             "last_agent_says_missing": drawn[-1]["missing"] if drawn else "",
             "categories": {f["name"]: len(f["items"]) for f in families(state)},
+            "proof": proof(state),
             "quality": round(sum(quality(i) for i in state["items"]), 2),
             "files_read": f"{len(files) - len(unread_files(state))}/{len(files)}",
             "files_not_read": unread_files(state)}
+
+
+def last_words(state: Dict[str, Any]) -> str:
+    """The figures of the final message, so that nobody has to count."""
+    levels = ", ".join(f"{n} {name}" for name, n in proof(state).items() if n)
+    return (f"{sum(new_per_round(state))} new entries, by round: {yields(state)}. "
+            f"Proof: {levels or 'none'}. This is not everything: the run stopped where it was asked to.")
 
 
 def render_text(state: Dict[str, Any]) -> str:

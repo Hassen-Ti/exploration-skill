@@ -48,7 +48,7 @@ Two entries can never have the same name: the script refuses it. You are the onl
 
 `how: reasoned` is never `confirmed`, and neither is a source that is `rare` or `unknown`. Give `how`, `shows` and `recognised` for every entry you keep, except an `unverified` one.
 
-`confirmed` and `refuted` need `evidence` in a form the script can re-open: `object/file.py:12 "3 to 25 words copied verbatim"`, `URL "quote"`, or for an absence `absent: "literal searched" in object/file.py`. When you ran something, save the command and its output in `RUN_DIR/verification/r<ROUND>-<n>.txt` and quote that file the same way. Only run code you wrote yourself, on copies, with no network and no credentials; never run the object. When `REGULATED=yes` (health, law, tax, finance), only an official source confirms: add `"official": true`.
+`confirmed` and `refuted` need `evidence` in a form the script can re-open: `object/file.py:12 "3 to 25 words copied verbatim"` (the line may be left out when the file is a short output), `URL "quote"`, or for an absence `absent: "literal searched" in object/file.py`. When you ran something, save the command and its output in `RUN_DIR/verification/r<ROUND>-<n>.txt` and quote that file the same way. Only run code you wrote yourself, on copies, with no network and no credentials; never run the object. When `REGULATED=yes` (health, law, tax, finance), only an official source confirms: add `"official": true`.
 
 ## Output
 

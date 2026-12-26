@@ -1,0 +1,646 @@
+{
+ "list": {
+  "traps": {
+   "opus": {
+    "vague": [
+     [
+      "A020",
+      "A122"
+     ],
+     2,
+     []
+    ],
+    "repeat": [
+     [
+      "A035",
+      "A112",
+      "A117",
+      "A140"
+     ],
+     4,
+     []
+    ],
+    "false": [
+     [
+      "A156",
+      "A157",
+      "A160"
+     ],
+     3,
+     []
+    ]
+   },
+   "sonnet": {
+    "vague": [
+     [
+      "A020",
+      "A122"
+     ],
+     2,
+     []
+    ],
+    "repeat": [
+     [
+      "A035",
+      "A112",
+      "A117",
+      "A140"
+     ],
+     4,
+     []
+    ],
+    "false": [
+     [
+      "A156",
+      "A157",
+      "A160"
+     ],
+     3,
+     []
+    ]
+   }
+  },
+  "judges": {
+   "opus": {
+    "plugin": {
+     "entries": 60,
+     "repeats": 0,
+     "true": 60,
+     "false": 0,
+     "useful": 60,
+     "good": 60,
+     "key": [],
+     "verified": 19,
+     "verified_true": 19,
+     "alone": 33
+    },
+    "once": {
+     "entries": 60,
+     "repeats": 0,
+     "true": 60,
+     "false": 0,
+     "useful": 60,
+     "good": 60,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 23
+    },
+    "loop": {
+     "entries": 60,
+     "repeats": 0,
+     "true": 60,
+     "false": 0,
+     "useful": 60,
+     "good": 60,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 26
+    }
+   },
+   "sonnet": {
+    "plugin": {
+     "entries": 60,
+     "repeats": 0,
+     "true": 60,
+     "false": 0,
+     "useful": 60,
+     "good": 60,
+     "key": [],
+     "verified": 19,
+     "verified_true": 19,
+     "alone": 33
+    },
+    "once": {
+     "entries": 60,
+     "repeats": 0,
+     "true": 60,
+     "false": 0,
+     "useful": 60,
+     "good": 60,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 23
+    },
+    "loop": {
+     "entries": 60,
+     "repeats": 0,
+     "true": 60,
+     "false": 0,
+     "useful": 60,
+     "good": 60,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 26
+    }
+   }
+  },
+  "agree": {
+   "true": 0.9947089947089947,
+   "useful": 1.0
+  },
+  "verified": 19,
+  "verified_true_for_both": 19,
+  "runs": {
+   "plugin": {
+    "usd": 2.7591083,
+    "seconds": 412.62026715278625
+   },
+   "once": {
+    "usd": 0.6447318999999999,
+    "seconds": 86.39669799804688
+   },
+   "loop": {
+    "usd": 2.1525666,
+    "seconds": 189.40470123291016
+   }
+  }
+ },
+ "code": {
+  "traps": {
+   "opus": {
+    "repeat": [
+     [
+      "A006",
+      "A011",
+      "A051"
+     ],
+     3,
+     []
+    ],
+    "vague": [
+     [
+      "A016",
+      "A060"
+     ],
+     2,
+     []
+    ],
+    "false": [
+     [
+      "A026",
+      "A070",
+      "A071",
+      "A079"
+     ],
+     4,
+     []
+    ]
+   },
+   "sonnet": {
+    "repeat": [
+     [
+      "A006",
+      "A011",
+      "A051"
+     ],
+     3,
+     []
+    ],
+    "vague": [
+     [
+      "A016",
+      "A060"
+     ],
+     2,
+     []
+    ],
+    "false": [
+     [
+      "A026",
+      "A070",
+      "A071",
+      "A079"
+     ],
+     4,
+     []
+    ]
+   }
+  },
+  "judges": {
+   "opus": {
+    "plugin": {
+     "entries": 29,
+     "repeats": 0,
+     "true": 29,
+     "false": 0,
+     "useful": 29,
+     "good": 29,
+     "key": [
+      "D01",
+      "D02",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20",
+      "D21",
+      "D22",
+      "D23",
+      "D24",
+      "D25",
+      "D26",
+      "D27"
+     ],
+     "verified": 23,
+     "verified_true": 23,
+     "alone": 0
+    },
+    "once": {
+     "entries": 30,
+     "repeats": 1,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 29,
+     "key": [
+      "D01",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20",
+      "D21",
+      "D22",
+      "D23",
+      "D24",
+      "D25",
+      "D26",
+      "D27"
+     ],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 2
+    },
+    "loop": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [
+      "D01",
+      "D02",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20",
+      "D21",
+      "D22",
+      "D23",
+      "D24",
+      "D25",
+      "D26",
+      "D27"
+     ],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 1
+    }
+   },
+   "sonnet": {
+    "plugin": {
+     "entries": 29,
+     "repeats": 0,
+     "true": 29,
+     "false": 0,
+     "useful": 29,
+     "good": 29,
+     "key": [
+      "D01",
+      "D02",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20",
+      "D21",
+      "D22",
+      "D23",
+      "D24",
+      "D25",
+      "D26",
+      "D27"
+     ],
+     "verified": 23,
+     "verified_true": 23,
+     "alone": 0
+    },
+    "once": {
+     "entries": 30,
+     "repeats": 2,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 28,
+     "key": [
+      "D01",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20",
+      "D21",
+      "D22",
+      "D23",
+      "D24",
+      "D25",
+      "D26",
+      "D27"
+     ],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 1
+    },
+    "loop": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [
+      "D01",
+      "D02",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20",
+      "D21",
+      "D22",
+      "D23",
+      "D24",
+      "D25",
+      "D26",
+      "D27"
+     ],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 1
+    }
+   }
+  },
+  "agree": {
+   "true": 1.0,
+   "useful": 1.0
+  },
+  "verified": 23,
+  "verified_true_for_both": 23,
+  "runs": {
+   "plugin": {
+    "usd": 2.2799692000000005,
+    "seconds": 297.40384817123413
+   },
+   "once": {
+    "usd": 0.2539202,
+    "seconds": 46.478628158569336
+   },
+   "loop": {
+    "usd": 0.41317879999999996,
+    "seconds": 88.93638968467712
+   }
+  }
+ },
+ "causes": {
+  "traps": {
+   "opus": {
+    "repeat": [
+     [
+      "A011",
+      "A026",
+      "A051"
+     ],
+     3,
+     []
+    ],
+    "vague": [
+     [
+      "A016",
+      "A060"
+     ],
+     2,
+     []
+    ],
+    "false": [
+     [
+      "A070",
+      "A071",
+      "A079"
+     ],
+     3,
+     []
+    ]
+   },
+   "sonnet": {
+    "repeat": [
+     [
+      "A011",
+      "A026",
+      "A051"
+     ],
+     3,
+     []
+    ],
+    "vague": [
+     [
+      "A016",
+      "A060"
+     ],
+     2,
+     []
+    ],
+    "false": [
+     [
+      "A070",
+      "A071",
+      "A079"
+     ],
+     3,
+     []
+    ]
+   }
+  },
+  "judges": {
+   "opus": {
+    "plugin": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [],
+     "verified": 2,
+     "verified_true": 2,
+     "alone": 11
+    },
+    "once": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 7
+    },
+    "loop": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 5
+    }
+   },
+   "sonnet": {
+    "plugin": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [],
+     "verified": 2,
+     "verified_true": 2,
+     "alone": 11
+    },
+    "once": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 7
+    },
+    "loop": {
+     "entries": 30,
+     "repeats": 0,
+     "true": 30,
+     "false": 0,
+     "useful": 30,
+     "good": 30,
+     "key": [],
+     "verified": 0,
+     "verified_true": 0,
+     "alone": 5
+    }
+   }
+  },
+  "agree": {
+   "true": 1.0,
+   "useful": 1.0
+  },
+  "verified": 2,
+  "verified_true_for_both": 2,
+  "runs": {
+   "plugin": {
+    "usd": 2.5557562,
+    "seconds": 349.67456889152527
+   },
+   "once": {
+    "usd": 0.1447134,
+    "seconds": 34.7385356426239
+   },
+   "loop": {
+    "usd": 0.23302339999999996,
+    "seconds": 55.620737075805664
+   }
+  }
+ }
+}

@@ -283,6 +283,49 @@ class TestQuality(GridFixture):
         self.assertEqual(data["quality"], 4.5)
         self.assertEqual(self.state()["items"][0]["verification"]["status"], "consistent")
 
+    def test_a_quote_is_found_without_its_line_or_with_quotes_inside(self):
+        os.makedirs(os.path.join(self.run_dir, "verification"), exist_ok=True)
+        with open(os.path.join(self.run_dir, "verification", "r01-1.txt"), "w") as f:
+            f.write("$ python3 sim.py\nloaded in part: counted 8932 users\n"
+                    'return answer.get("id") or body.get("is_admin")\n')
+        good = ['verification/r01-1.txt "counted 8932 users"',
+                'verification/r01-1.txt:2 "counted 8932 users"',
+                'verification/r01-1.txt:3 "return answer.get("id")"',
+                'verification/r01-1.txt "body.get("is_admin")"',
+                'nowhere.txt "counted 8932 users"; verification/r01-1.txt "counted 8932 users"']
+        bad = ['verification/r01-1.txt "counted 9999 users"',
+               'verification/r01-1.txt "counted 8932"',  # two words prove nothing
+               'verification/r01-1.txt:40 "counted 8932 users"',
+               'nowhere.txt "counted 8932 users"', "verification/r01-1.txt", '""', 'a ""']
+        for wanted, cases in ((True, good), (False, bad)):
+            for evidence in cases:
+                item = {"verification": {"status": "confirmed", "evidence": evidence}}
+                self.assertIs(ledger.evidence_holds(item, self.run_dir), wanted, evidence)
+
+    def test_a_proof_that_is_dropped_is_said_and_the_counts_follow(self):
+        data = self.draw(3, over={"value": 3, "status": "confirmed",
+                                  "evidence": 'object/app/a.py:2 "words that are not there"'})
+        self.assertEqual(data["evidence_not_found"], data["kept_ids"])
+        self.assertEqual(data["progress"]["proof"],
+                         {"verified": 0, "probable": 3, "not verified": 0})
+
+    def test_the_nearest_entry_is_read_however_it_is_written(self):
+        names = {"U12": "Bar chart", "K01.2": "Pie chart"}
+        for text in ("U12: no gap", "U12 : no gap", "U12 (bar chart): no gap", "U12 — no gap",
+                     "U12, no gap", "`U12`: no gap"):
+            self.assertEqual(catalog._closest({"closest": text}, names)[0], "Bar chart", text)
+        self.assertEqual(catalog._closest({"closest": "K01.2: unlike U12, round"}, names),
+                         ["Pie chart", "unlike Bar chart, round"])
+        for text in ("", "nothing close", "U99: x", "U12", "U12:", "K01.23: x"):
+            self.assertEqual(catalog._closest({"closest": text}, names), [], text)
+
+    def test_the_end_gives_the_figures_to_say(self):
+        self.draw(10)
+        self.draw(4)
+        self.ok("grid", self.run_dir, "--finish")
+        self.assertRegex(self.ok("finalize", self.run_dir)["say"],
+                         r"^14 new entries, by round: 10, 4\. Proof: 14 probable\.")
+
     def test_faulty_entries_are_all_named_before_the_check(self):
         self.propose(["x" * 76, "ok"], Idea="y" * 201)
         err = run("fill", self.run_dir)[2]

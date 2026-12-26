@@ -135,13 +135,17 @@ def path_of(run_dir: str, item_id: str) -> str:
 # --- cards -----------------------------------------------------------------
 
 
+# "U12: the difference", and the other ways a checker writes it.
+NEAR_RE = re.compile(r"\W*([A-Z]+\d+(?:\.\d+)?)(?![\w.])[`*\s]*(?:\([^)]*\))?[\s:;,—–-]+(\S.*)", re.DOTALL)
+
+
 def _closest(item: Dict[str, Any], names: Dict[str, str]) -> List[str]:
     """[the nearest entry, what differs], with names in place of ids."""
-    ref, _, rest = str(item.get("closest") or "").partition(":")
-    name = names.get(ref.strip())
-    if not name or not rest.strip():
+    match = NEAR_RE.match(str(item.get("closest") or ""))
+    name = names.get(match.group(1)) if match else None
+    if not name:
         return []
-    return [name, REF_RE.sub(lambda m: names.get(m.group(1), m.group(1)), rest.strip())]
+    return [name, REF_RE.sub(lambda m: names.get(m.group(1), m.group(1)), match.group(2).strip())]
 
 
 def cards(state: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
