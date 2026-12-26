@@ -4,6 +4,16 @@
 
 **A Claude Code plugin that keeps asking "what is missing?", never adds the same thing twice, and ends with a map and an illustrated catalogue of everything it found.**
 
+## Inspired by sampling without replacement
+
+The method comes from statistics: [**sampling without replacement**](https://en.wikipedia.org/wiki/Simple_random_sample). Picture a bag of 300 balls. If you put each ball back after drawing it, you soon draw the same ones again: seeing all of them takes about 1,900 draws on average. If you keep them out, 300 draws are enough.
+
+Asking an AI the same question again and again is like putting the balls back: the obvious answers return. Here, an **exclusion list** keeps them out, so each round has to look further.
+
+Two differences with the textbook: an agent does not draw at random, it starts with what is best known; and nobody knows how many balls are in the bag. That is why you set the number of rounds, and why the plugin never claims to have found everything.
+
+## What it looks like
+
 ![Four moments of a run: the heatmap fills up from round to round, and stops at the number of rounds asked for](assets/heatmap.png)
 
 *A real `5x30` run on "every type of chart and diagram that exists" (labels translated from French). One block is a category, one square is an entry. Pink is being checked, a white outline was added last, and a lighter square is better proven. This run was made with version 5.1: the rule for "verified" is stricter since 5.3, so expect fewer light squares.*
@@ -29,7 +39,7 @@ flowchart LR
     I --> R([Heatmap + catalogue<br/>+ list])
 ```
 
-It is sampling without replacement: what was drawn, kept or set aside, never comes back.
+What was drawn, kept or set aside, never comes back.
 
 - **Two fresh agents per round.** The first receives the whole exclusion list and says what is missing. The second compares each answer with that list by meaning, not by name, says what differs from the closest entry, and looks for the proof.
 - **A script counts, keeps the list and draws the page.** It never decides whether two ideas are the same. It refuses an agent that did not read the whole list, and the same name twice.
