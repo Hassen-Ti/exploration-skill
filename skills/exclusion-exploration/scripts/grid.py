@@ -13,6 +13,14 @@ the answers; it never decides that two entries are the same.
 
     quality = value (1 to 3) x reliability (1, 0.5, 0.25 or 0)
 
+A run may also aim at a coverage instead of a number of rounds. How many
+entries the bag holds is unknown, so it is measured the way ecologists count
+fish (capture-recapture): a witness, an agent that has not seen the list,
+answers the question from scratch. The share of its entries already on the
+list is the coverage, and entries found / coverage is the size of the bag.
+That size decides when the next witness is worth its cost, and the witness
+decides whether to ask again or to stop. The rounds given are the ceiling.
+
 ledger.py owns the state, the file locks and the commands; this module holds
 the rules, page.py the pages.
 """
@@ -26,6 +34,10 @@ from typing import Any, Dict, List, Optional
 LEVELS = {"quick": (2, 6), "standard": (10, 30)}  # rounds x new cells per round; else "custom"
 MAX_ROUNDS, MAX_CELLS = 100, 50
 MAX_DRAWS = 3        # agents one round may use to bring its cells
+TARGETS = (50, 99)   # % of coverage a run may aim at; 100 can never be shown
+FIRST_WITNESS = 2    # rounds before the first measure: a shorter list says little
+WITNESS_EVERY = 3    # rounds without a measure, at most
+WITNESS_CELLS = 20   # entries a witness brings, at least: a share of 6 means nothing
 # A few broad categories, or the heatmap is a column of blocks with one square.
 FIRST_FAMILIES, MAX_FAMILIES = 8, 15
 
@@ -56,6 +68,7 @@ SLACK = 1.25
 
 LEFT_RE = re.compile(r"^[\s>*_-]*Missing[*_]*:[*_]*\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
 LIST_RE = re.compile(r"^[\s>*_-]*List read[*_]*:[*_]*\s*(\d+)\s*/\s*(\d+)", re.MULTILINE | re.IGNORECASE)
+SEEN_RE = re.compile(r"^[\s>*_-]*Seen[*_]*:", re.MULTILINE | re.IGNORECASE)
 FILES_RE = re.compile(r"^[\s>*_-]*Files read[*_]*:[*_]*\s*(.*?)\s*$", re.MULTILINE | re.IGNORECASE)
 TITLE_RE = re.compile(r"^##\s+(C\d+\.\d+)[ \t]*(.*?)\s*$", re.MULTILINE)
 FIELD_RE = re.compile(r"^[ \t]*[-*][ \t]*\**(Category|Idea|Change|Where|Grounds|Detail)\**:\**[ \t]*",
@@ -212,7 +225,8 @@ def parse_draw(text: str, files: List[str]) -> Dict[str, Any]:
     named = FILES_RE.search(text)
     names = [n.strip(" `*") for n in re.split(r"[;,]", named.group(1))] if named else []
     left, read = LEFT_RE.search(text), LIST_RE.search(text)
-    return {"entries": entries, "zero": bool(ZERO_RE.search(text)),
+    return {"entries": entries, "seen": bool(SEEN_RE.search(text[:heads[0].start()] if heads else text)),
+            "zero": bool(ZERO_RE.search(text)),
             "missing": left.group(1)[:80] if left else "",
             "list_read": tuple(int(n) for n in read.groups()) if read else None,
             "files": [f for f in files if f in names]}
@@ -233,10 +247,13 @@ def family_problem(state: Dict[str, Any], wanted: List[str]) -> Optional[str]:
 def draw_problem(state: Dict[str, Any], rnd: str, draw: Dict[str, Any]) -> Optional[str]:
     """Why the agent must correct its file, or None. Every faulty entry is
     named at once, so that one correction is enough."""
-    entries, cells = draw["entries"], cells_missing(state)
+    blind = bool(state["grid"].get("witness_due"))
+    entries, cells = draw["entries"], witness_cells(state) if blind else cells_missing(state)
     ids = [e["id"] for e in entries]
     read = draw["list_read"]
-    if read is None or read[0] < read[1]:
+    if blind and (read is not None or draw["seen"]):
+        return "this witness saw what was found, its answer measures nothing: start a fresh one"
+    if not blind and (read is None or read[0] < read[1]):
         return ("`List read: <lines>/<lines>` must show that exclusions.md was read whole, got "
                 + (f"{read[0]}/{read[1]}" if read else "no such line"))
     if not entries:
@@ -248,6 +265,8 @@ def draw_problem(state: Dict[str, Any], rnd: str, draw: Dict[str, Any]) -> Optio
             not c.startswith((f"C{rnd}.", f"C{int(rnd)}.")) for c in ids):
         return f"entry ids must be distinct and start with C{rnd}."
     faults = [f"{e['id']}: {size_problem(e)}" for e in entries if size_problem(e)]
+    if blind:  # it cannot know the categories: the checker files what is new
+        return "; ".join(faults) or None
     return "; ".join(faults) or family_problem(state, [e["family"] for e in entries])
 
 
@@ -280,9 +299,101 @@ def after_draw(state: Dict[str, Any], rnd: str, added: int, missing: str) -> Dic
     current["missing"] = missing
     current["closed"] = (not cells_missing(state) or not added
                          or len(current["draws"]) >= MAX_DRAWS)
-    if current["closed"] and current["n"] < grid["planned"]:
-        open_round(state)
+    if current["closed"]:
+        grid["witness_due"] = worth_a_witness(state, added)
+        if not grid["witness_due"] and current["n"] < grid["planned"]:
+            open_round(state)
     return current
+
+
+# --- the size of the bag ---------------------------------------------------
+
+
+def on_list(state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The entries a witness may find again: those of the run and of the
+    list the user gave. What the framing tells every agent is left out."""
+    return [i for i in state["items"] if i["angle"] and valid(i)]
+
+
+def witness_cells(state: Dict[str, Any]) -> int:
+    return max(WITNESS_CELLS, state["grid"]["cells"])
+
+
+def coverage(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The last measure, or None. Witnesses that followed one another without
+    a round in between measured the same list: they are counted together."""
+    taken = state["grid"].get("witnesses") or []
+    if not taken:
+        return None
+    same = [w for w in taken if w["after"] == taken[-1]["after"] and w["again"] + w["new"]]
+    again, seen = sum(w["again"] for w in same), sum(w["again"] + w["new"] for w in same)
+    if not seen:
+        return None
+    found = len(on_list(state))
+    # Chapman's estimate. A floor: agents think of the same well-known things
+    # first, so the list looks more complete than it is. Nothing found again:
+    # the bag is large, and nothing says how large.
+    bag = round((same[0]["listed"] + 1) * (seen + 1) / (again + 1) - 1) if again else None
+    return {"after_round": taken[-1]["after"], "witnesses": len(same), "again": again,
+            "brought": seen, "percent": int(100 * again / seen),
+            "bag_at_least": bag and max(bag, found)}
+
+
+def worth_a_witness(state: Dict[str, Any], added: int) -> bool:
+    """Whether to measure after the round that just closed. The size of the
+    bag decides: not before the list should have reached the target."""
+    grid = state["grid"]
+    if not grid.get("target"):
+        return False
+    done, taken = grid["rounds"][-1]["n"], grid.get("witnesses") or []
+    if done >= grid["planned"] or not added:
+        return True
+    if not taken:
+        return done >= FIRST_WITNESS
+    bag = (coverage(state) or {}).get("bag_at_least")
+    return bool(done - taken[-1]["after"] >= WITNESS_EVERY
+                or bag and 100 * len(on_list(state)) >= grid["target"] * bag)
+
+
+def after_witness(state: Dict[str, Any], rnd: str, again: int, new: int) -> None:
+    """Count a witness, then ask for another one, open a round, or neither.
+    One witness at the target may be luck: a second one confirms it."""
+    grid = state["grid"]
+    done = grid["rounds"][-1]["n"]
+    grid.setdefault("witnesses", []).append(
+        {"draw": rnd, "after": done, "again": again, "new": new,
+         "listed": len(on_list(state)) - new})
+    measure = coverage(state)
+    at_target = bool(measure) and measure["percent"] >= grid["target"] and not unread_files(state)
+    grid["witness_due"] = at_target and measure["witnesses"] < 2
+    if not at_target and done < grid["planned"]:
+        open_round(state)
+
+
+def reached(state: Dict[str, Any]) -> bool:
+    """The target, shown by two witnesses since the last round. An object with
+    files nobody read is not covered, whatever the witnesses say."""
+    measure, grid = coverage(state), state["grid"]
+    return bool(grid.get("target") and measure and measure["witnesses"] > 1
+                and measure["percent"] >= grid["target"]
+                and measure["after_round"] == sum(r["closed"] for r in grid["rounds"])
+                and not unread_files(state))
+
+
+def coverage_words(state: Dict[str, Any]) -> str:
+    """The measure in one or two sentences, or nothing."""
+    measure = coverage(state)
+    if not measure:
+        return ""
+    bag = measure["bag_at_least"]
+    return (f"Coverage: {measure['percent']}%, {measure['again']} of the {measure['brought']} entries "
+            "brought by an agent that had not seen the list were already on it. "
+            + (f"The bag holds at least about {bag}." if bag else "The bag is much larger than the list."))
+
+
+def new_from_witnesses(state: Dict[str, Any]) -> int:
+    draws = {w["draw"] for w in state["grid"].get("witnesses") or []}
+    return sum(1 for i in state["items"] if i["round"] in draws and valid(i))
 
 
 def new_per_round(state: Dict[str, Any]) -> List[int]:
@@ -306,6 +417,8 @@ def stop_reason(state: Dict[str, Any]) -> str:
     """The stop to record when the run ends now. Rounds that were still
     bringing cells prove that there is more to find."""
     counts, planned = new_per_round(state), state["grid"]["planned"]
+    if reached(state):
+        return f"target ({coverage(state)['percent']}% covered, {state['grid']['target']}% asked)"
     if not counts or counts[-1]:
         return f"budget ({len(counts)} of {planned} rounds)"
     if unread_files(state):
@@ -317,6 +430,9 @@ def schedule(state: Dict[str, Any], rnd: str) -> Dict[str, Any]:
     """The next draw, or `rounds-done`."""
     grid = state["grid"]
     current = grid["rounds"][-1]
+    if grid.get("witness_due"):
+        return {"action": "witness", "round": rnd, "after_round": current["n"],
+                "cells": witness_cells(state)}
     if current["closed"]:
         return {"action": "rounds-done"}
     action = {"action": "draw", "round": rnd, "grid_round": f"{current['n']} of {grid['planned']}",
@@ -363,7 +479,10 @@ def read_names(text: str) -> List[List[str]]:
 def summary(state: Dict[str, Any]) -> Dict[str, Any]:
     grid, files = state["grid"], readable_files(state)
     drawn = [r for r in grid["rounds"] if r["draws"]]
-    return {"rounds": f"{sum(r['closed'] for r in drawn)} of {grid['planned']}",
+    measure = coverage(state)
+    return {**({"target": f"{grid['target']}%"} if grid.get("target") else {}),
+            **({"coverage": measure, "new_from_witnesses": new_from_witnesses(state)} if measure else {}),
+            "rounds": f"{sum(r['closed'] for r in drawn)} of {grid['planned']}",
             "cells_per_round": grid["cells"],
             "cells": sum(valid(i) for f in families(state) for i in f["items"]),
             "new_per_round": yields(state),
@@ -378,13 +497,21 @@ def summary(state: Dict[str, Any]) -> Dict[str, Any]:
 def last_words(state: Dict[str, Any]) -> str:
     """The figures of the final message, so that nobody has to count."""
     levels = ", ".join(f"{n} {name}" for name, n in proof(state).items() if n)
-    return (f"{sum(new_per_round(state))} new entries, by round: {yields(state)}. "
-            f"Proof: {levels or 'none'}. This is not everything: the run stopped where it was asked to.")
+    extra, target = new_from_witnesses(state), state["grid"].get("target")
+    end = "This is not everything: the run stopped where it was asked to."
+    if target:
+        end = (f"The target of {target}% was {'reached' if reached(state) else 'NOT reached'}. "
+               "The real coverage is probably lower: agents share the same blind spots.")
+    return " ".join(filter(None, (
+        f"{sum(new_per_round(state)) + extra} new entries, by round: {yields(state)}"
+        + (f", and {extra} from the measures." if extra else "."),
+        f"Proof: {levels or 'none'}.", coverage_words(state), end)))
 
 
 def render_text(state: Dict[str, Any]) -> str:
     """The heatmap for a plain terminal."""
     out = [f"Rounds {summary(state)['rounds']}, new cells per round: {yields(state)}"]
+    out += filter(None, [coverage_words(state)])
     for family in families(state):
         marks = "".join(MARK.get(status_of(i), ".") for i in family["items"])
         out.append(f"  {family['name'][:28]:28} {marks}  {len(family['items'])}")

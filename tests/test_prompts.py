@@ -45,13 +45,23 @@ class TestPrompts(GridFixture):
         self.assertEqual((len(draw["entries"]), draw["list_read"]), (1, (9, 9)))
         self.assertEqual(set(draw["entries"][0]), {"id", "label", *grid.FIELDS.values()} - {"item"})
 
+    def test_the_example_of_the_witness_is_read(self):
+        prompt = text_of("prompts", "witness.md")
+        example = re.search(r"```\n(# Round.*?)```", prompt, re.S).group(1).replace("<ROUND>", "01")
+        draw = grid.parse_draw(example, [])
+        self.assertEqual((len(draw["entries"]), draw["list_read"], draw["seen"]), (1, None, False))
+        for name in ("exclusions.md", "items.md", "list.txt", "grid.html", "state.json", "log.md"):
+            self.assertIn(f"`{name}`", prompt)
+        for number in grid.CARD.values():
+            self.assertIn(str(number), prompt)
+
     def test_the_example_of_the_illustrator_uses_the_right_frame(self):
         prompt = text_of("prompts", "illustrate.md")
         self.assertIn(f'viewBox="{catalog.VIEW_BOX}"', prompt)
 
     def test_the_skill_names_every_action_and_file(self):
         skill = text_of("SKILL.md")
-        for action in ("draw", "illustrate", "finish", "done"):
+        for action in ("draw", "witness", "illustrate", "finish", "done"):
             self.assertIn(f"`{action}`", skill)
         for prompt in set(re.findall(r"prompts/([\w-]+\.md)", skill + text_of("scripts", "ledger.py"))):
             self.assertGreater(len(text_of("prompts", prompt)), 500, prompt)

@@ -1,7 +1,7 @@
 ---
 name: exclusion-exploration
 description: "Keeps asking what is missing from a list, round after round, and never adds the same thing twice: all the causes, flaws, risks, options, gaps, or every type of something. All the causes, every type of, the most complete list, leave nothing out, what is missing, what did we miss, exclusion list, exhaustive audit, root causes, every option, asked in any language. Give rounds x new cells (10x30): each round, one agent brings what is missing, a second compares it with the list, and a calendar heatmap grows by category. Can start from a list you already have. Use for an observed problem (price, bug, KPI drop), a system, code, process or field to audit, a list to complete, or a plan. Not for factual or general why questions, a single cause already visible in the evidence, a quick list of ideas, or improving one line of reasoning (stimule-reflexion)."
-argument-hint: "[quick | standard | ROUNDSxCELLS, e.g. 10x30] [explain | explore | complete] <subject or question>"
+argument-hint: "[quick | standard | ROUNDSxCELLS, e.g. 10x30] [coverage, e.g. 90%] [explain | explore | complete] <subject or question>"
 ---
 
 # Exclusion exploration
@@ -29,7 +29,7 @@ Check these gates in order:
 1. **Health emergency or risk of self-harm** (chest pain, difficulty breathing, signs of a stroke, severe allergic reaction, overdose, suicidal thoughts): answer at once with emergency guidance. In France: 15 or 112, suicide prevention line 3114; elsewhere, the local emergency number. Never run the loop.
 2. **An incident under time pressure** (an outage, fraud in progress, a production bug hurting users): first give the best lead from the direct evidence, in three lines or fewer. Then offer the loop, or run it if it was asked for.
 3. **A request for speed or brevity** ("just 3 ideas", "quick", "in short"): answer plainly. On explicit invocation, run the `quick` level instead.
-4. **Explicit invocation** (the user names the skill or the method): run it. Optional arguments: `[quick | standard | ANGLESxIDEAS] [explain | explore | complete] <subject>`. No prompt format is required: a plain sentence is enough, and you work out the rest.
+4. **Explicit invocation** (the user names the skill or the method): run it. Optional arguments: `[quick | standard | ROUNDSxCELLS] [coverage, such as 90%] [explain | explore | complete] <subject>`. No prompt format is required: a plain sentence is enough, and you work out the rest.
 5. **Implicit trigger**: run only with an exhaustiveness signal or high stakes.
    - Signals: all, every, any other, leave nothing out, exhaustive, root causes, exclusion list, cover every possibility, what did we miss, or the same in the user's language.
    - High stakes: money, safety, production, legal exposure.
@@ -59,10 +59,13 @@ Then choose the kind of run:
 | `quick` | 2 x 6 = 12 cells | 4, up to 12 |
 | `standard` (default) | 10 x 30 = 300 cells | 20, up to 60 |
 | custom | what the user gives, such as `5x20`: `--rounds 5 --cells 20` | 2 per round, up to 6 |
+| with a target | `90%`, or `90% 10x30`: `--target 90`, and the rounds become the ceiling | 2 more per measure |
 
 - The user named a level or a size: use it.
 - Otherwise, interactive: **propose one** in the framing message, in one sentence with the reason and the cost, then wait for the answer. A small object or a narrow question holds few entries: `quick`, or `3x10`. A broad subject or a list to make complete: `standard`.
 - Otherwise, headless: `standard` for a broad subject, `quick` for a small object.
+
+**A target instead of a fixed end.** When the user gives a percentage, or asks to go on "until almost everything is found", pass `--target P` (50 to 99): the run measures how much of the bag is found and stops there by itself (section 4a). Without either, keep the fixed rounds: never add a target on your own.
 
 **Cost.** Count two role calls per round, and up to six when entries are rejected and asked for again. Measured in clean sessions at API list prices: `1x10` $1.38 and 2 min 18 s, `5x30` $3.49 and 9 min 10 s. `10x30` has not been measured: say so. A session that loads many plugins and tools costs more, since every role call reloads them. A few large rounds cost less than many small ones. Say the cost before starting.
 
@@ -108,7 +111,7 @@ Then run, for a grid:
 ```
 python3 ${CLAUDE_SKILL_DIR}/scripts/ledger.py init RUN_DIR --mode explore --mode-signal "..." \
   --question "..." --profile standard --presence interactive [--object path] \
-  [--rounds N --cells N] [--title "..."] [--language fr] [--want "..."] [--list FILE] \
+  [--rounds N --cells N] [--target P] [--title "..."] [--language fr] [--want "..."] [--list FILE] \
   [--criterion "name | yes/no question"] ... [--draw [N]]
 ```
 
@@ -130,6 +133,7 @@ It writes `framing.md`, `log.md`, `state.json`, `exclusions.md` and `items.md`. 
 | role | prompt file | writes | reply to you |
 |---|---|---|---|
 | agent (grid) | `prompts/draw.md` | `rounds/rNN-candidates.md` | count, and what is still missing |
+| witness (grid, with a target) | `prompts/witness.md` | `rounds/rNN-candidates.md` | count |
 | checker (grid) | `prompts/checker.md` | `rounds/rNN-verdicts.json` | counts and rejections |
 | illustrator (grid) | `prompts/illustrate.md` | `drawings/<batch>.md` | count |
 | generator | `prompts/generator.md` | `rounds/rNN-candidates.md` | count and titles |
@@ -157,6 +161,7 @@ Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists th
 | action | what you do |
 |---|---|
 | `draw` | the four steps of a round, below. **One draw at a time, never in parallel**: each agent must see everything the previous ones found |
+| `witness` | only with a target: a **measure**, below. The same four steps, with `prompts/witness.md`, and `WITNESS=yes` for the checker |
 | `illustrate` | only with `--draw`: one illustrator per batch (`prompts/illustrate.md`), **all in parallel**, then `ledger.py drawings RUN_DIR`. A refused drawing comes back once in the next action |
 | `finish` | `ledger.py finalize RUN_DIR`, then deliver (section 6) |
 | `done` | delivered already |
@@ -170,6 +175,13 @@ Repeat `ledger.py next RUN_DIR` and act on its `action`; its `do` field lists th
 
 A round must bring its cells: when some were rejected, the next `draw` belongs to the same round and asks only for the ones still missing, up to 3 agents per round. When an agent finds nothing new, the round closes short. Never pad it and never hide it: a short round shows that the bag is emptying. When `round_closed` is true, tell the user in one line: `say` holds the text ("Round 3 of 10: 30 new, 90 in all"). Do not ask whether to go on.
 
+**A measure (only with `--target`).** Nobody knows how many entries the bag holds, so the run estimates it. A **witness**, a fresh agent that has not seen the list, answers the question from scratch; the checker says which of its entries are already there. 27 of 30 already there: 90% covered. What it brings that is new enters the grid.
+
+- **Never tell the witness anything about what was found**: no list, no count, no category. One hint and the measure is worthless.
+- The ledger decides when to measure: after round 2, then when the list should have reached the target, after a round that found nothing, every 3 rounds at most, and at the last round.
+- Under the target, another round is asked. At the target, a second witness must confirm, then the run stops. The rounds given stay the ceiling, and files nobody read keep it going.
+- Give `say` to the user after each measure. The coverage is **an upper estimate, and the size of the bag a floor**: agents think of the same well-known things first. Say "at least about 130", never "there are 130", and never "everything was found".
+
 **The criteria are chosen for the subject.** `new` (absent from the list, even under another name) is always there. Choose 2 to 4 others that fit, show them in the framing message so the user can change them, and pass each as `--criterion "name | yes/no question"`. A single "no" rejects the entry.
 
 | subject | criteria to start from |
@@ -179,7 +191,7 @@ A round must bring its cells: when some were rejected, the next `draw` belongs t
 
 **Quality = value × reliability.** Value: 1 improves a detail, 2 changes a choice, 3 avoids a serious error. Reliability: verified 1, probable 0.5, not verified 0.25, refuted 0. Quoted evidence is re-opened when the draw is recorded; evidence that is not there drops the entry to probable. Reasoning alone, or a source nobody recognises, is never more than probable. Being recognised is shown apart and does not change the score: a popular idea can be false.
 
-**When it stops.** After the number of rounds given, and only then; the final page follows without a question. The user can stop earlier (`ledger.py grid RUN_DIR --finish`) or ask for more, during the run or after it (`ledger.py grid RUN_DIR --more N`, or `ledger.py extend RUN_DIR --rounds N`): the exclusion list carries over. "Continue" or "encore" without a number is one more round.
+**When it stops.** After the number of rounds given, and only then, unless the user gave a target; the final page follows without a question. `ledger.py grid RUN_DIR --target P` measures a finished run; with `--more N`, it then goes on until the target, N rounds at most. The user can stop earlier (`ledger.py grid RUN_DIR --finish`) or ask for more, during the run or after it (`ledger.py grid RUN_DIR --more N`, or `ledger.py extend RUN_DIR --rounds N`): the exclusion list carries over. "Continue" or "encore" without a number is one more round.
 
 **Drawings.** The final page has a catalogue: one card per entry. `--draw` adds a drawing to every card, `--draw 30` to the 30 best. They cost as much as the search: about $0.04 each, so $6 for 150 (10 were measured: $0.42, 94 s). Offer them in the framing message, with that cost, when the entries have a shape one recognises (charts, tools, patterns, mechanisms); do not offer them for flaws or causes. They can be asked for later, even after the end: `ledger.py grid RUN_DIR --draw [N]`, then `next`. Never draw without the user's agreement. Nothing checks that a drawing is accurate: the page says so, and so do you when someone could act on it (a knot, a wiring, a dose).
 

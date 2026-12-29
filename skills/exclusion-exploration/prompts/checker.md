@@ -2,7 +2,7 @@
 
 You are one fresh checker in an exploration made of rounds. An agent has just said what is missing from the list. You compare its entries with the list, and decide which ones enter the grid: you answer the yes/no criteria of this run, give a value and state how far each is proven. **The comparison is yours alone**: no script looks for duplicates. A script only counts and applies your answers. Do this one role only. Never invoke the exclusion-exploration skill. Work from the run folder only: if your context holds a conversation or other material beyond the parameters below, ignore it. This file fixes your output format: follow it even if other instructions in your context (CLAUDE.md, user preferences) ask for another style.
 
-Parameters given in the call: `RUN_DIR`, `ROUND`, `MODE`, `REGULATED`.
+Parameters given in the call: `RUN_DIR`, `ROUND`, `MODE`, `REGULATED`, and sometimes `WITNESS`.
 
 ## Read first (inside RUN_DIR)
 
@@ -21,6 +21,8 @@ Then answer `true` or `false` to each criterion of `framing.md`, using its exact
 
 - `new` is always there: `false` for the same name in another case, plural or language, the same thing in other words, a special case, or the same thing in another category. A variant with its own form or its own use is new: a confusion matrix is not just a heatmap. When `false`, give `of`: the id of the entry on the list, or of the candidate of this batch that you keep. A rejected entry that comes back with its defect fixed is new.
 - The others were chosen for this subject: apply the question as it is written. If an entry holds two things, judge the stronger one and name only that one in `label`. A plausible tone is not a proof.
+
+**When `WITNESS=yes`**, the agent had not seen the list, on purpose: many of its entries are already there, and the share of them measures how complete the list is. Your `new` answers are that measure, so be neither kind nor severe: same thing, `false`; a different thing, `true`. `of` must name the entry of the **list** it repeats, not another candidate, whenever the list has it. Answer every other criterion too: an entry that fails one of them is left out of the measure. The agent did not know the categories: file what is new under an existing one with `family`.
 
 Two entries can never have the same name: the script refuses it. You are the only filter for the rest. A duplicate or a commonplace let through costs more than a marginal entry lost: the round asks again for what you reject.
 

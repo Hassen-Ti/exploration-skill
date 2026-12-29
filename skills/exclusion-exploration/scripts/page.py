@@ -30,6 +30,10 @@ TEXT = {
            "Orchestrator": "Orchestrator", "gives": "gives the list of what is already found",
            "Agent": "Agent", "looks": "says what is missing: {n} new ideas wanted",
            "Checker": "Checker", "checks": "compares {n} ideas with the list",
+           "blind": "answers the question without seeing the list",
+           "against": "counts how many of its {n} ideas were already found",
+           "cover": "At the last measure, {p}% of what a fresh agent found was already here. In all: at least about {b}.",
+           "far": "At the last measure, {p}% of what a fresh agent found was already here: far more remains.",
            "budget": "There is probably more to find.",
            "incomplete": "A source could not be read: something may be missing.",
            "failed": "Incomplete: the run failed before the end.",
@@ -54,6 +58,10 @@ TEXT = {
            "Orchestrator": "Orchestrateur", "gives": "donne la liste de ce qui est déjà trouvé",
            "Agent": "Agent", "looks": "dit ce qui manque : {n} idées nouvelles à trouver",
            "Checker": "Contrôle", "checks": "compare {n} idées à la liste",
+           "blind": "répond à la question sans voir la liste",
+           "against": "compte combien de ses {n} idées étaient déjà trouvées",
+           "cover": "À la dernière mesure, {p} % de ce qu’un agent neuf a trouvé était déjà là. En tout : au moins {b} environ.",
+           "far": "À la dernière mesure, {p} % de ce qu’un agent neuf a trouvé était déjà là : il en reste beaucoup plus.",
            "budget": "Il en reste probablement à trouver.",
            "incomplete": "Une source n’a pas pu être lue : il peut manquer des idées.",
            "failed": "Incomplet : l’exploration a échoué avant la fin.",
@@ -102,6 +110,8 @@ def render(state: Dict[str, Any]) -> str:
     best = max((i for i in state["items"] if i["angle"] and grid.valid(i)), key=grid.quality,
                default=None)
     turn = {rnd: r["n"] for r in size["rounds"] for rnd in r["draws"]}
+    turn.update({w["draw"]: w["after"] for w in size.get("witnesses") or []})
+    measure = grid.coverage(state)
     new = grid.new_per_round(state)
     cards = catalog.cards(state) if done else {}
     data = {"question": state.get("title") or state["investigations"][0]["question"],
@@ -110,6 +120,7 @@ def render(state: Dict[str, Any]) -> str:
                      for f in grid.families(state)],
             "new": new, "planned": size["planned"],
             "turn": size["rounds"][-1]["n"], "now": size.get("now"), "done": done,
+            "cover": measure and {"p": measure["percent"], "b": measure["bag_at_least"]},
             "notice": notice(state) if done else "", "best": best["id"] if best else "",
             "notes": catalog.notes(state) if done else None,
             "agent": state["counters"]["total_rounds"] + 1,
@@ -225,11 +236,11 @@ b.onclick=()=>{open(c,b);if(R&&innerWidth<=760)$('side').scrollIntoView({block:'
 r.append(box);$('map').append(r)};
 rows.forEach(r=>block(r.name,[...r.cells,...r.work],10));
 if(!R&&slots<100)block('',[],100-slots);
-$('info').textContent=[all.length&&T.pick,T[d.notice]].filter(Boolean).join(' ');
+$('info').textContent=[all.length&&T.pick,d.cover&&fill(d.cover.b?T.cover:T.far,d.cover),T[d.notice]].filter(Boolean).join(' ');
 $('leg').replaceChildren(...['v0','v2','v3','bl','nw','on'].filter(x=>x[0]==='v'||seen.has(x)).map(x=>{const l=el('li');l.append(el('span','c '+x),T[x]);return l}));
 if(!R){const s=$('side'),w=el('ul','list'),x=el('ul','list'),check=N&&N.role==='Checker';
 if(N&&(N.role==='Agent'||check)){s.append(el('h2','',T.now));
-[['Orchestrator',T.gives,0],['Agent',fill(T.looks,{n:N.cells??work.length}),!check],['Checker',fill(T.checks,{n:check?work.length:N.cells}),check]].forEach(([a,t,on])=>{const l=el('li',on?'now':'');l.append(el('b','',a==='Agent'?`${T.Agent} ${d.agent}`:T[a]),t);w.append(l)});s.append(w)}
+[['Orchestrator',T.gives,0],['Agent',N.witness?T.blind:fill(T.looks,{n:N.cells??work.length}),!check],['Checker',fill(N.witness?T.against:T.checks,{n:check?work.length:N.cells}),check]].slice(N.witness?1:0).forEach(([a,t,on])=>{const l=el('li',on?'now':'');l.append(el('b','',a==='Agent'?`${T.Agent} ${d.agent}`:T[a]),t);w.append(l)});s.append(w)}
 if(N&&N.role==='Illustrator'){const l=el('li','now');l.append(el('b','',T.Illustrator),fill(T.draws,{n:N.cells}));w.append(l);s.append(el('h2','',T.now),w)}
 d.new.forEach((n,i)=>{const l=el('li','two');l.append(el('span','',fill(T.round,{r:i+1})),el('span','','+'+n));x.append(l)});
 const big=el('p','',fill(T.ideas,{n:all.length}));big.id='big';s.append(el('h2','',T.list),big,x)}

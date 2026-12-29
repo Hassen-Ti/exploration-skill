@@ -10,7 +10,7 @@ The method comes from statistics: [**sampling without replacement**](https://en.
 
 Asking an AI the same question again and again is like putting the balls back: the obvious answers return. Here, an **exclusion list** keeps them out, so each round has to look further.
 
-Two differences with the textbook: an agent does not draw at random, it starts with what is best known; and nobody knows how many balls are in the bag. That is why you set the number of rounds, and why the plugin never claims to have found everything.
+Two differences with the textbook: an agent does not draw at random, it starts with what is best known; and nobody knows how many balls are in the bag. That is why you set the number of rounds, or let the plugin [estimate the size of the bag](#when-it-stops), and why it never claims to have found everything.
 
 ## What it looks like
 
@@ -72,6 +72,7 @@ One sentence is enough:
 | say what is useful, and what you already know | `/exclusion-exploration 3x10 Find the security flaws of my app in ./src. Useful: anything that lets a user read another customer's data. Already known: the missing rate limit.` |
 | go on from a list you have, one `name — [category]` per line | `/exclusion-exploration 5x30 What is missing from my list of charts? ./charts.txt` |
 | have drawings on the cards | `/exclusion-exploration 5x30 Every type of chart, with drawings for the 30 best` |
+| stop when most of it is found, 10 rounds at most | `/exclusion-exploration 90% 10x30 Every type of chart` |
 | go on after the end | `3 more rounds`, or `draw the 30 best` |
 
 It also starts by itself when you ask for exhaustive coverage: "every cause of…", "what did we miss in this plan?". You can ask in any language. The page is in English, or in French when you ask in French.
@@ -81,6 +82,7 @@ It also starts by itself when you ask for exhaustive coverage: "every cause of�
 | `quick` | 2 x 6 = 12 | 4–12 |
 | `standard` (default) | 10 x 30 = 300 | 20–60 |
 | your size, such as `5x20` | up to 100 rounds, up to 50 cells each | 2 per round, up to 6 |
+| a target, such as `90%` | the rounds become the ceiling | 2 more per measure |
 
 If you give no size, Claude proposes one and waits for your answer.
 
@@ -125,6 +127,16 @@ A flaw, a cause, a risk, a hypothesis, an algorithm, a formula, or simply one of
 
 After the number of rounds you gave. Rounds follow one another without a question; stop earlier, or ask for more at any time. A round that cannot find its cells closes short and shows it: `+30, +30, +22`. The plugin never claims to have found everything, because nobody can prove that.
 
+**Or at a target.** With `90% 10x30`, the plugin estimates how many entries the bag holds and stops when 90% of them are found, after 10 rounds at most. Ecologists count the fish of a lake this way ([capture-recapture](https://en.wikipedia.org/wiki/Mark_and_recapture)):
+
+1. A **witness**, an agent that has not seen the list, answers your question from scratch.
+2. The checking agent counts how many of its entries were already found. 12 of 30: 40% covered. With 60 entries on the list, the bag holds about 150.
+3. Under the target, new rounds are asked, and the size of the bag says when to measure again. At the target, a second witness confirms before the run stops.
+
+What a witness brings that is new enters the heatmap: a measure is never wasted. A finished run can be measured too: "how complete is it? aim for 90%".
+
+**Read the figure as a maximum.** Agents think of the same well-known things first, so the list looks more complete than it is. On the entries of the [benchmark](tests/benchmark/README.md), taking one method as the list and another as the witness gave 35 to 52% on charts, where the true coverage was 49% at most, and 53 to 73% on causes, where it was 61% at most. In a [simulation](tests/coverage_simulation.py) where a few entries are far better known than the others, it said 93% for a true 60%. The witness is asked for rare entries as well as famous ones to reduce this. The whole loop has not been run with real agents yet.
+
 ## What you get
 
 | File | Content |
@@ -156,7 +168,7 @@ So the plugin does not find more. You pay for the proof of each entry, the map, 
 - **The checking agent was measured on a trapped round**: 10 duplicates under another name, 5 empty or invented entries, 3 false descriptions and 12 good entries. It got all 30 right, for $0.53. That is one run, on a well-known subject and a list of 40 names: a first sign, not a guarantee.
 - The script opens every quoted line of a file again before delivery, and lowers an idea whose proof is gone. It cannot open a web page again.
 - A source that could not be read is said on the page, which then never passes for complete.
-- 175 tests cover the script, the page in a real browser, and the instructions given to the agents. They say that the mechanism works, not that the ideas are good.
+- 198 tests cover the script, the page in a real browser, and the instructions given to the agents. They say that the mechanism works, not that the ideas are good.
 - 7 [behaviour tests](evals/README.md) run the plugin for real: it stays quiet when it is not needed, stops at the rounds asked for, and brings back nothing already on your list.
 
 ```
@@ -168,6 +180,7 @@ python3 tests/traps/traps.py prepare RUN_DIR       # the trapped round, then `sc
 
 | Version | What changed |
 |---|---|
+| 5.4 | A target: the plugin estimates how much there is to find, and stops at the coverage you ask for |
 | 5.3.1 | Measured against Claude alone. Proofs were sometimes lowered by mistake: fixed. A final message of 8 lines or fewer |
 | 5.3 | The proof is about the idea, not its name. The checking agent is measured. The same name is refused twice |
 | 5.2 | The catalogue under the heatmap, with search, filters and optional drawings |
@@ -182,12 +195,13 @@ python3 tests/traps/traps.py prepare RUN_DIR       # the trapped round, then `sc
 assets/             the two images of this page
 skills/exclusion-exploration/
   SKILL.md          the procedure
-  prompts/          one file per role: draw, checker and illustrate for the grid,
-                    five others for an angle run
+  prompts/          one file per role: draw, checker, witness and illustrate for the
+                    grid, five others for an angle run
   scripts/          ledger.py (state and commands), grid.py (rounds, list, proof, score),
                     page.py (the page), catalog.py (cards and drawings)
 tests/              unit, browser and instruction tests; traps/ measures the checker,
-                    benchmark/ compares the plugin with Claude alone
+                    benchmark/ compares the plugin with Claude alone,
+                    coverage_simulation.py tests the estimate of the bag
 evals/              claude plugin eval cases
 ```
 

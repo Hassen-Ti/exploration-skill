@@ -19,6 +19,9 @@ missing from the list, a checker compares, and the grid grows (see grid.py):
   ledger.py fill RUN_DIR          -> shows the new cells on the grid, unchecked
   ledger.py record RUN_DIR        -> applies the checks, scores, next step
   ledger.py grid RUN_DIR [--more N | --finish]   -> more rounds, or stop here
+With --target 90 (at `init` or `grid`), `next` also asks for a "witness": an
+agent that has not seen the list. It measures how much of the bag is found, and
+the run stops when the target is reached; the rounds become the ceiling.
   ledger.py drawings RUN_DIR      -> checks the drawings of the cards (`--draw`)
   ledger.py finalize RUN_DIR      -> the final page and the list, no writer needed
 
@@ -89,7 +92,8 @@ KEEP_CODES = {"KEEP", "SPLIT"}
 DUP_CODES = {"DUP", "ALREADY-REJECTED"}
 QUALITY_CODES = {"NOMECH", "NOTEST", "OFFTOPIC", "OPPOSITE", "BADLOC"}
 ALL_CODES = KEEP_CODES | DUP_CODES | QUALITY_CODES
-ROUND_ACTIONS = ("round", "angle-gap", "blind", "draw")  # actions that end in `record`
+DRAWS = ("draw", "witness")  # the two actions of a grid run that bring entries
+ROUND_ACTIONS = ("round", "angle-gap", "blind", *DRAWS)  # actions that end in `record`
 
 VERIFIED = {"confirmed", "absent-confirmed", "assessed"}
 STATUSES = VERIFIED | {"consistent", "refuted", "assessed-no", "untestable", "needs-ok",
@@ -499,7 +503,7 @@ def schedule(state: Dict[str, Any], offset: int = 0) -> Dict[str, Any]:
 def _schedule_grid(state: Dict[str, Any], inv: Dict[str, Any]) -> Dict[str, Any]:
     """Rounds follow one another without a question: the user gave their number."""
     action = grid.schedule(state, _round_id(state))
-    if action["action"] == "draw":
+    if action["action"] in DRAWS:
         return action
     _set_stop(inv, grid.stop_reason(state))
     return {"action": "phase-1-done", "stop": inv["stop"]}
@@ -548,9 +552,11 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
                              ("--cells", args.cells, grid.MAX_CELLS)):
         if size is not None and not 1 <= size <= most:
             raise LedgerError(f"{flag} goes from 1 to {most}")
-    if angles and (args.rounds or args.cells or args.want or args.list or args.draw):
-        raise LedgerError("--rounds, --cells, --want, --list and --draw belong to a grid run: "
-                          "leave --angle out")
+    if angles and (args.rounds or args.cells or args.want or args.list or args.draw
+                   or args.target is not None):
+        raise LedgerError("--rounds, --cells, --target, --want, --list and --draw belong to a "
+                          "grid run: leave --angle out")
+    _check_target(args.target)
     try:
         criteria = None if angles else grid.criteria(args.criterion)
         with contextlib.ExitStack() as files:
@@ -645,7 +651,8 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
         state["grid"] = {
             "planned": args.rounds or rounds, "cells": args.cells or cells, "rounds": [],
             "criteria": criteria, "wanted": [w.strip() for w in args.want if w.strip()],
-            "files_read": [], "now": None, "draw": max(0, args.draw or 0)}
+            "files_read": [], "now": None, "draw": max(0, args.draw or 0),
+            "target": args.target, "witnesses": [], "witness_due": False}
         state["language"], state["title"] = args.language, args.title
         grid.open_round(state)
         known = len(args.known)
@@ -674,6 +681,13 @@ def cmd_init(args: argparse.Namespace) -> Dict[str, Any]:
     if warning:
         result["warning"] = warning
     return result
+
+
+def _check_target(target: Optional[int]) -> None:
+    low, high = grid.TARGETS
+    if target is not None and not low <= target <= high:
+        raise LedgerError(f"--target goes from {low} to {high} (%): that everything was found "
+                          "can never be shown")
 
 
 def _new_investigation(inv_id, question, depth, parent_item, angles,
@@ -789,7 +803,8 @@ def _render_framing(state: Dict[str, Any], args: argparse.Namespace) -> str:
         lines.append(f"- User-supplied {item['state']}: {item['id']} {item['label']}")
     if state.get("grid"):
         size = state["grid"]
-        lines.append(f"- Rounds: {size['planned']}, new cells per round: {size['cells']}")
+        lines.append(f"- Rounds: {size['planned']}{' at most' if size['target'] else ''}, "
+                     f"new cells per round: {size['cells']}")
         lines += [f"- Asked for by the user: {w}" for w in size["wanted"]]
         lines += ["", "### Criteria: a new entry answers yes to all of them", ""]
         lines += [f"- {name}: {question}" for name, question in size["criteria"]]
@@ -811,11 +826,12 @@ def _next(state: Dict[str, Any], wave: int = 1) -> Dict[str, Any]:
     action = _next_action(state, wave)
     action["do"] = _procedure(state, action)
     if state.get("grid"):
-        role = {"draw": "Agent", "illustrate": "Illustrator"}.get(action["action"])
+        role = {"draw": "Agent", "witness": "Agent", "illustrate": "Illustrator"}.get(action["action"])
         now = state["grid"].get("now") or {}
         if not (now.get("checking") and now.get("round") == action.get("round")):  # being checked
             state["grid"]["now"] = role and {
-                "role": role, "round": action.get("round"), "cells": action.get("cells")}
+                "role": role, "round": action.get("round"), "cells": action.get("cells"),
+                "witness": action["action"] == "witness"}
     return action
 
 
@@ -902,14 +918,19 @@ def _procedure(state: Dict[str, Any], action: Dict[str, Any]) -> List[str]:
     mode = state["mode"]
     kind = action["action"]
     led = f"ledger.py record {run_dir}"
-    if kind == "draw":
+    if kind in DRAWS:
         want = f" WANT={action['want']!r}" if action.get("want") else ""
-        return [f"agent: prompts/draw.md RUN_DIR={run_dir} ROUND={action['round']} "
-                f"MODE={mode} CELLS={action['cells']}{want}",
-                f"ledger.py fill {run_dir}  (refused: send the message back to the agent once; "
+        blind = kind == "witness"
+        return [f"{'witness' if blind else 'agent'}: prompts/{kind}.md RUN_DIR={run_dir} "
+                f"ROUND={action['round']} MODE={mode} CELLS={action['cells']}{want}"
+                + ("  (never tell it what was found)" if blind else ""),
+                f"ledger.py fill {run_dir}  (refused: "
+                + ("start a fresh one if it saw the list, else " if blind else "")
+                + "send the message back to the agent once; "
                 "check_needed false: skip the checker)",
                 f"checker: prompts/checker.md RUN_DIR={run_dir} ROUND={action['round']} "
-                f"MODE={mode} REGULATED={'yes' if state['regulated'] else 'no'}", led]
+                f"MODE={mode} REGULATED={'yes' if state['regulated'] else 'no'}"
+                + (" WITNESS=yes" if blind else ""), led]
     if kind == "illustrate":
         return [f"one illustrator per batch, in parallel: prompts/illustrate.md RUN_DIR={run_dir} "
                 "BATCH=<name from `batches`>", f"ledger.py drawings {run_dir}"]
@@ -1065,7 +1086,7 @@ def cmd_record(args: argparse.Namespace) -> Dict[str, Any]:
     rnd = due["round"]
     cand_path = _path(args.run_dir, "rounds", f"r{rnd}-candidates.md")
     verd_path = _path(args.run_dir, "rounds", f"r{rnd}-verdicts.json")
-    drawn = _read_draw(args.run_dir, state, rnd) if due["action"] == "draw" else None
+    drawn = _read_draw(args.run_dir, state, rnd) if due["action"] in DRAWS else None
     if drawn and not drawn["entries"]:  # nothing brought: nothing to check
         batch = {"round": rnd, "kind": "draw", "checks": []}
         return _record(args.run_dir, state, due, drawn["text"], batch)
@@ -1096,7 +1117,7 @@ def cmd_record(args: argparse.Namespace) -> Dict[str, Any]:
 
 def _record(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_text: str,
             batch: Dict[str, Any]) -> Dict[str, Any]:
-    if due["action"] == "draw":
+    if due["action"] in DRAWS:
         summary = _apply_draw(run_dir, state, due, cand_text, batch)
     else:
         summary = apply_batch(state, due, cand_text, batch)
@@ -1117,7 +1138,7 @@ def _read_draw(run_dir: str, state: Dict[str, Any], rnd: str) -> Dict[str, Any]:
     draw = grid.parse_draw(text, grid.readable_files(state))
     lines = render_exclusions(state).count("\n")
     problem = grid.draw_problem(state, rnd, draw)
-    if not problem and draw["list_read"][1] < 0.9 * lines:
+    if not problem and draw["list_read"] and draw["list_read"][1] < 0.9 * lines:
         problem = (f"`List read:` counts {draw['list_read'][1]} lines, exclusions.md has {lines}: "
                    "read it whole")
     if problem:
@@ -1130,10 +1151,11 @@ def cmd_fill(args: argparse.Namespace) -> Dict[str, Any]:
     malformed one before a checker is paid for it."""
     state = load(args.run_dir)
     due = schedule(_copy(state))
-    if state["phase"] != 1 or due["action"] != "draw":
+    if state["phase"] != 1 or due["action"] not in DRAWS:
         raise LedgerError(f"no draw is due (next: {due['action']})")
     draw = _read_draw(args.run_dir, state, due["round"])
     state["grid"]["now"] = {"role": "Checker", "round": due["round"],
+                            "witness": due["action"] == "witness",
                             "checking": [[e["family"], e["label"]] for e in draw["entries"]]}
     save(args.run_dir, state)
     return {"round": due["round"], "proposed": len(draw["entries"]), "missing": draw["missing"],
@@ -1210,11 +1232,13 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
                 demoted.append(item["id"])
         local[check["candidate"]] = item["id"]
         kept.append(item)
-    dups = 0
+    dups, again = 0, set()
+    listed = {i["id"] for i in grid.on_list(state)} - set(local.values())
     for check in checks:
         if check["verdict"] == "DUP":
             dups += 1
             target = _item(state, local.get(check["of"], check["of"]))
+            again |= {target["id"]} & listed  # found again, once however many times it is said
             target["details"].append(f"r{rnd}: {check.get('detail') or check['reason']}")
         elif check["verdict"] != "KEEP":
             state["items"].append(_rejected_item(inv, rnd, check))
@@ -1236,24 +1260,43 @@ def _apply_draw(run_dir: str, state: Dict[str, Any], due: Dict[str, Any], cand_t
     counters["failed_in_a_row"] = 0
     counters["total_rounds"] += 1
     turn = state["grid"]["rounds"][-1]
+    blind = due["action"] == "witness"
     if not unread:  # an agent that read nothing says nothing about what is missing
         added = sum(1 for item in kept if grid.valid(item))
-        turn = grid.after_draw(state, rnd, added, draw["missing"])
+        if blind:
+            grid.after_witness(state, rnd, len(again), added)
+        else:
+            turn = grid.after_draw(state, rnd, added, draw["missing"])
     state["grid"]["now"] = None
     total = len(draw["entries"])
-    record = {"round": rnd, "investigation": inv["id"], "kind": "draw",
-              "angle": f"round {turn['n']}", "part": None, "candidates": total,
+    record = {"round": rnd, "investigation": inv["id"], "kind": due["action"],
+              "angle": f"{'witness after ' if blind else ''}round {turn['n']}", "part": None, "candidates": total,
               "kept": len(kept), "dup": dups, "merged": 0,
               "rejected": total - len(kept) - dups, "outcome": outcome,
               "read": "none" if unread else "full", "overflow": False}
     state["rounds"].append(record)
     progress = grid.summary(state)
-    return dict(record, grid_round=turn["n"], round_closed=turn["closed"],
-                say=(f"Round {turn['n']} of {state['grid']['planned']}: "
-                     f"{grid.brought(state, turn)} new, {progress['cells']} in all"),
+    then = _next(state)
+    say = (f"Round {turn['n']} of {state['grid']['planned']}: "
+           f"{grid.brought(state, turn)} new, {progress['cells']} in all")
+    if blind:
+        say = _say_measure(state, then, unread)
+    return dict(record, grid_round=turn["n"], round_closed=turn["closed"], say=say,
                 quality=round(sum(grid.quality(i) for i in kept), 2),
                 kept_ids=[i["id"] for i in kept], evidence_not_found=demoted,
-                progress=progress, next=_next(state))
+                progress=progress, next=then)
+
+
+def _say_measure(state: Dict[str, Any], then: Dict[str, Any], unread: bool) -> str:
+    """The line for the user after a witness: what it measured, what follows."""
+    target = f"Target {state['grid']['target']}%: "
+    if unread:
+        return target + "nothing was measured, the witness read no file of the object."
+    follows = {"witness": "one more measure to confirm it.", "draw": "the search goes on."}
+    return " ".join(filter(None, [
+        grid.coverage_words(state) or "This measure says nothing: no entry could be compared.",
+        target + follows.get(then["action"], "reached." if grid.reached(state)
+                             else "not reached, and the rounds given are used up.")]))
 
 
 def _family(inv: Dict[str, Any], name: str) -> Dict[str, Any]:
@@ -1277,14 +1320,17 @@ def _rejected_item(inv, rnd, check) -> Dict[str, Any]:
 
 
 def cmd_grid(args: argparse.Namespace) -> Any:
-    """Show the grid; `--more N` adds rounds, `--finish` ends the search now."""
+    """Show the grid; `--more N` adds rounds, `--target P` aims at a coverage,
+    `--finish` ends the search now."""
     state = load(args.run_dir)
     if not state.get("grid"):
         raise LedgerError("this run has no grid (it was started with --angle)")
     if args.draw is not None:
         return _ask_drawings(args.run_dir, state, args.draw)
-    if args.more is not None:
-        return _more_rounds(args.run_dir, state, args.more, args.want)
+    if args.target is not None and args.finish:
+        raise LedgerError("--target goes on searching, --finish ends the search: give one")
+    if args.more is not None or args.target is not None:
+        return _more_rounds(args.run_dir, state, args.more, args.want, args.target)
     if not args.finish:
         return grid.render_text(state)
     root = state["investigations"][0]
@@ -1333,12 +1379,19 @@ def cmd_drawings(args: argparse.Namespace) -> Dict[str, Any]:
     return result
 
 
-def _more_rounds(run_dir: str, state: Dict[str, Any], count: int,
-                 wanted: List[str]) -> Dict[str, Any]:
-    """More rounds on the same exclusion list. Also resumes a finished run."""
-    if not 1 <= count <= grid.MAX_ROUNDS:
+def _more_rounds(run_dir: str, state: Dict[str, Any], count: Optional[int], wanted: List[str],
+                 target: Optional[int] = None) -> Dict[str, Any]:
+    """More rounds on the same exclusion list, a coverage to reach, or both.
+    Also resumes a finished run: with a target, it is measured first."""
+    if count is not None and not 1 <= count <= grid.MAX_ROUNDS:
         raise LedgerError(f"add 1 to {grid.MAX_ROUNDS} rounds")
+    _check_target(target)
+    count = count or 0
     root, size = state["investigations"][0], state["grid"]
+    if target:
+        size["target"] = target
+    elif grid.reached(state):
+        size["target"] = None  # the target is behind: these rounds are all done
     if root["stop"]:
         resume = {"n": len(state["resumes"]) + 1, "reason": "more rounds",
                   "from_round": state["counters"]["total_rounds"], "rounds": count,
@@ -1352,13 +1405,16 @@ def _more_rounds(run_dir: str, state: Dict[str, Any], count: int,
         state.update(phase=1, cursor=0, interrupted=False)
         state["counters"].update(failed_in_a_row=0, unread_in_a_row=0, rate_limited_in_a_row=0)
         size["planned"] = sum(r["closed"] for r in size["rounds"])  # rounds given up are gone
-    size["planned"] += count
+    size["planned"] = max(size["planned"] + count, size["rounds"][-1]["n"])
     size["wanted"] += [w.strip() for w in wanted if w.strip()]
     if size["rounds"][-1]["closed"]:
-        grid.open_round(state)
-    result = {"rounds": size["planned"], "next": _next(state)}
+        size["witness_due"] = bool(target) or bool(size.get("target") and size.get("witness_due"))
+        if not size["witness_due"]:
+            grid.open_round(state)
+    result = {"rounds": size["planned"], "target": size.get("target"), "next": _next(state)}
     save(run_dir, state)
-    _append_log(run_dir, f"## {count} more round(s), {size['planned']} in all")
+    _append_log(run_dir, f"## {count} more round(s), {size['planned']} in all"
+                + (f", target {size['target']}%" if size.get("target") else ""))
     return result
 
 
@@ -2622,6 +2678,9 @@ def build_parser() -> argparse.ArgumentParser:
                    "Leave it out for a grid run")
     p.add_argument("--rounds", type=int, help="grid run: number of rounds")
     p.add_argument("--cells", type=int, help="grid run: new cells each round must bring")
+    p.add_argument("--target", type=int, metavar="P",
+                   help="grid run: stop when P%% of what exists is estimated to be found, "
+                   "measured by agents that have not seen the list; --rounds is then the ceiling")
     p.add_argument("--want", action="append", default=[],
                    help="grid run: something the user asks to cover, given to the next agent")
     p.add_argument("--profile", choices=sorted(PROFILES), default="standard")
@@ -2681,6 +2740,8 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--draw", type=int, nargs="?", const=ALL_CARDS, metavar="N",
                        help="draw the cards of the final page, all or the N best")
     group.add_argument("--finish", action="store_true", help="the user stops here")
+    p.add_argument("--target", type=int, metavar="P",
+                   help="aim at P%% of coverage, alone or with --more; a finished run is measured first")
     p.add_argument("--want", action="append", default=[], help="given to the next agent")
     p.set_defaults(func=cmd_grid)
 
